@@ -1,6 +1,6 @@
 # OpenTricot
 
-**Logiciel de tricot libre, dans le navigateur.** Créer des modèles, les suivre
+**Logiciel de tricot libre, dans le navigateur** — https://opentricot.org Créer des modèles, les suivre
 maille par maille depuis un téléphone, les exporter en PDF et les partager dans
 un format ouvert.
 
@@ -60,7 +60,10 @@ npm run check      # vérification de types seule
 ```
 
 Le site est **entièrement statique** : le contenu de `www/` après
-`npm run build` se déploie tel quel sur GitHub Pages, Codeberg Pages ou Netlify.
+`npm run build` se déploie tel quel. À chaque envoi sur `main`, une GitHub
+Action compile, lance les tests et publie `www/` sur https://opentricot.org
+(GitHub Pages). Les schémas JSON y sont servis à l'adresse de leur `$id`,
+par exemple https://opentricot.org/schema/pattern-0.1.0.json.
 
 ## Organisation du dépôt
 

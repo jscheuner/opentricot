@@ -2,6 +2,7 @@ node_modules/
 www/js/
 www/exemples/
 www/fonts/
+www/schema/
 *.tricot
 .DS_Store
 modeles-perso/
