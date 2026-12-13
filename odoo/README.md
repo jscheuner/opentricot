@@ -70,6 +70,9 @@ maille 53 »). Lecture seule : on modifie dans l'application. Le bouton
 | `POST /api/tricot/login` | ouvrir la session `{login, password}` |
 | `POST /api/tricot/logout` | fermer la session |
 | `POST /api/tricot/sync` | envoyer les changements de l'appareil, recevoir ceux du compte |
+| `GET /api/tricot/bibliotheque` | modèles publics approuvés (`public`) et, si connecté, ses propres modèles (`mine`, avec l'état de publication) |
+| `GET /api/tricot/bibliotheque/<id>/fichier` | le fichier `.tricot` d'un modèle public approuvé, ou d'un de ses modèles |
+| `POST /api/tricot/bibliotheque/<id>/publier` | `{publish: true}` : proposer un de ses modèles à la bibliothèque (en attente de modération) ; `{publish: false}` : l'en retirer |
 
 - **Session Odoo** (cookie HttpOnly) : aucune clé API ni mot de passe gardé
   dans le navigateur.
@@ -85,6 +88,11 @@ maille 53 »). Lecture seule : on modifie dans l'application. Le bouton
   une trace datée, gardée ici en archivant l'enregistrement, pour être
   propagée aux autres appareils. La même règle est codée dans le moteur
   (`src/engine/sync.ts`) et dans `models/tricot_sync.py`.
+- **Bibliothèque** : un modèle n'est public qu'une fois **approuvé par la
+  modération** (groupe « OpenTricot : modération », boutons Approuver /
+  Refuser sur la fiche du modèle). L'auteur ne peut pas s'approuver lui-même,
+  et un modèle publié puis modifié repasse en attente. Seul l'auteur déclaré
+  dans le modèle est affiché, jamais le nom du compte.
 
 ## Tests
 

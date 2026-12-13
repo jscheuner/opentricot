@@ -435,3 +435,52 @@ export function startSync(): void {
   }, POLL_FOLLOW_MS);
   if (sync.account) void checkSession().then((ok) => (ok ? syncNow() : undefined));
 }
+
+// ---------------------------------------------------------------------------
+// Bibliothèque en ligne (facultative) : modèles publics, et ceux du compte
+// ---------------------------------------------------------------------------
+
+export type LibraryState = 'none' | 'pending' | 'approved' | 'refused';
+
+export interface LibraryItem {
+  /** Identifiant du modèle sur le serveur. */
+  id: number;
+  /** Champ `id` de pattern.json. */
+  uid: string;
+  title: string;
+  author: string;
+  license: string;
+  sizes: string;
+  tags: string[];
+  modified: string;
+  /** Pour ses propres modèles : où en est la publication. */
+  state?: LibraryState;
+  stateLabel?: string;
+}
+
+export interface Library {
+  user: Account | null;
+  mine: LibraryItem[];
+  public: LibraryItem[];
+}
+
+export async function fetchLibrary(): Promise<Library> {
+  // Ses derniers modèles doivent être sur le serveur pour apparaître dans « Mes modèles ».
+  if (sync.account) await syncNow().catch(() => undefined);
+  return call<Library>('bibliotheque');
+}
+
+export async function fetchLibraryFile(id: number): Promise<Uint8Array> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl()}/api/tricot/bibliotheque/${id}/fichier`, { credentials: 'include' });
+  } catch {
+    throw new ApiError('Serveur injoignable (hors ligne ?).', 0);
+  }
+  if (!response.ok) throw new ApiError(response.status === 404 ? 'Modèle introuvable.' : `Erreur du serveur (${response.status}).`, response.status);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+export function publishPattern(id: number, publish: boolean): Promise<LibraryItem> {
+  return call<LibraryItem>(`bibliotheque/${id}/publier`, { publish });
+}

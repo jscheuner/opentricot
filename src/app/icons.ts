@@ -16,6 +16,8 @@ const PATHS = {
   grid: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>',
   // Éditeur : un crayon.
   pencil: '<path d="M15.5 5.5l3 3L9 18H6v-3z"/><path d="M13.5 7.5l3 3"/>',
+  // Bibliothèque : des livres sur une étagère.
+  library: '<path d="M5 4h3v16H5z"/><path d="M10 4h3v16h-3z"/><path d="m15.2 5.2 2.9-.8 3.4 15.4-2.9.8z"/><path d="M3 20h18"/>',
   // PDF : une imprimante.
   print: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v6H7z"/>',
   // Compte synchronisé : un nuage.

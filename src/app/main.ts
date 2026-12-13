@@ -11,6 +11,7 @@ import * as follow from './views/follow.js';
 import * as instructions from './views/instructions.js';
 import * as chart from './views/chart.js';
 import * as editor from './views/editor.js';
+import * as library from './views/library.js';
 import { openPrintView } from './print.js';
 import { onSyncChange, startSync, sync, syncNow } from './sync.js';
 import { icon, type IconName } from './icons.js';
@@ -21,6 +22,8 @@ interface Route {
   icon: IconName;
   render: (container: HTMLElement) => void;
   needsPattern: boolean;
+  /** Page hors des onglets : l'onglet indiqué reste allumé. */
+  under?: string;
 }
 
 const ROUTES: Route[] = [
@@ -29,6 +32,7 @@ const ROUTES: Route[] = [
   { id: 'explications', label: 'Explications', icon: 'text', render: instructions.render, needsPattern: true },
   { id: 'diagramme', label: 'Diagramme', icon: 'grid', render: chart.render, needsPattern: true },
   { id: 'editeur', label: 'Éditeur', icon: 'pencil', render: editor.render, needsPattern: true },
+  { id: 'bibliotheque', label: 'Bibliothèque', icon: 'library', render: library.render, needsPattern: false, under: 'accueil' },
 ];
 
 function currentRoute(): Route {
@@ -40,11 +44,11 @@ function renderNav(): void {
   const nav = document.querySelector('#nav')!;
   const route = currentRoute();
   nav.replaceChildren(
-    ...ROUTES.map((item) =>
+    ...ROUTES.filter((item) => !item.under).map((item) =>
       h(
         'a',
         {
-          class: `nav-link${item.id === route.id ? ' nav-link--on' : ''}${item.needsPattern && !state.stored ? ' nav-link--idle' : ''}`,
+          class: `nav-link${item.id === (route.under ?? route.id) ? ' nav-link--on' : ''}${item.needsPattern && !state.stored ? ' nav-link--idle' : ''}`,
           attrs: { href: `#/${item.id}`, 'aria-current': item.id === route.id ? 'page' : undefined },
         },
         icon(item.icon, 'nav-icon'),
@@ -219,10 +223,16 @@ export async function start(): Promise<void> {
   registerServiceWorker();
   // Sans compte, ne fait rien : l'application reste entièrement locale.
   startSync();
+  let signedIn = !!sync.account;
   onSyncChange(() => {
     const badge = document.querySelector<HTMLElement>('#sync-badge');
-    // Connexion ou déconnexion : le témoin apparaît ou disparaît.
-    if (!badge !== !sync.account) renderNav();
+    // Connexion ou déconnexion : le témoin apparaît ou disparaît, et l'accueil
+    // (exemples ou non) et la bibliothèque (ses modèles ou non) changent.
+    if (signedIn !== !!sync.account) {
+      signedIn = !!sync.account;
+      if (['accueil', 'bibliotheque'].includes(currentRoute().id)) renderRoute();
+      else renderNav();
+    } else if (!badge !== !sync.account) renderNav();
     else if (badge) paintSync(badge);
   });
 }

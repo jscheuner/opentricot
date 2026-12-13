@@ -16,6 +16,7 @@ import { download, h, pickFile, toast } from '../dom.js';
 import { openPattern, state } from '../state.js';
 import { sync } from '../sync.js';
 import { accountBlock } from './account.js';
+import { icon } from '../icons.js';
 import {
   deletePattern,
   deleteProject,
@@ -35,7 +36,7 @@ function go(route: string): void {
   location.hash = route;
 }
 
-async function importBytes(bytes: Uint8Array, filename: string): Promise<void> {
+export async function importBytes(bytes: Uint8Array, filename: string): Promise<void> {
   const read = await readTricotOrJson(bytes);
   const report = validatePattern(read.pattern);
   const stored = await savePattern({
@@ -258,7 +259,23 @@ export function render(container: HTMLElement): void {
         }),
       ),
     ),
-    h('section', { class: 'block' }, h('h2', { text: 'Exemples' }), h(
+    h(
+      'a',
+      { class: 'library-link', attrs: { href: '#/bibliotheque' } },
+      icon('library'),
+      h(
+        'span',
+        {},
+        h('b', { text: 'Bibliothèque en ligne' }),
+        h('span', {
+          text: sync.account
+            ? 'Vos modèles en ligne et les modèles partagés par la communauté.'
+            : 'Les modèles partagés par la communauté, gratuits.',
+        }),
+      ),
+    ),
+    // Connecté, on a sa propre bibliothèque : les exemples ne servent plus.
+    ...(sync.account ? [] : [h('section', { class: 'block' }, h('h2', { text: 'Exemples' }), h(
       'div',
       { class: 'cards' },
       EXAMPLES.map((example) =>
@@ -271,8 +288,8 @@ export function render(container: HTMLElement): void {
             h('button', { class: 'btn btn--primary', text: 'Charger', on: { click: () => void loadExample(example.file) } })),
         ),
       ),
-    )),
-    h('section', { class: 'block', attrs: { id: 'bibliotheque' } }, h('h2', { text: 'Mes modèles' }), h('div', { class: 'cards', attrs: { id: 'patterns' } }, h('p', { class: 'muted', text: 'Chargement…' }))),
+    ))]),
+    h('section', { class: 'block', attrs: { id: 'mes-modeles' } }, h('h2', { text: 'Mes modèles' }), h('div', { class: 'cards', attrs: { id: 'patterns' } }, h('p', { class: 'muted', text: 'Chargement…' }))),
     h('section', { class: 'block' }, h('h2', { text: 'Tricots en cours' }), h('div', { class: 'cards', attrs: { id: 'projects' } })),
     accountBlock(),
   );
@@ -288,7 +305,14 @@ export function render(container: HTMLElement): void {
         ? patterns
             .sort((a, b) => b.updated.localeCompare(a.updated))
             .map((stored) => patternCard(stored, projects, refresh))
-        : [h('p', { class: 'muted', text: 'Aucun modèle pour l’instant. Chargez un exemple ou ouvrez un fichier .tricot.' })]),
+        : [
+            h('p', {
+              class: 'muted',
+              text: sync.account
+                ? 'Aucun modèle pour l’instant. Ouvrez un fichier .tricot ou choisissez-en un dans la bibliothèque.'
+                : 'Aucun modèle pour l’instant. Chargez un exemple ou ouvrez un fichier .tricot.',
+            }),
+          ]),
     );
     const known = new Set(patterns.map((p) => p.pattern.id));
     projectsNode.replaceChildren(

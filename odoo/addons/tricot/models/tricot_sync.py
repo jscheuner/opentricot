@@ -199,6 +199,9 @@ class TricotSync(models.AbstractModel):
             'format_version': str(pattern.get('schemaVersion') or '')[:32],
             'author': str(meta.get('author') or '')[:256] or False,
             'license': license_from_spdx(meta.get('license')),
+            'size_labels': ' · '.join(
+                str(s.get('label') or s.get('id'))
+                for s in pattern.get('sizes') or [] if isinstance(s, dict))[:256] or False,
         }
         if record:
             record.write(values)

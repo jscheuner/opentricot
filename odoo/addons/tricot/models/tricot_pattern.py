@@ -1,4 +1,5 @@
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
 
 # Licences Creative Commons proposées aux auteurs (enregistrées aussi dans meta.json).
 LICENSES = [
@@ -48,6 +49,8 @@ class TricotPattern(models.Model):
     file = fields.Binary('Fichier .tricot', attachment=True)
     file_name = fields.Char('Nom du fichier')
     format_version = fields.Char('Version du format', help="schemaVersion de pattern.json (ex. 0.2.0).")
+    size_labels = fields.Char('Tailles', help="Tailles proposées par le modèle (lues dans pattern.json).")
+    published_on = fields.Datetime('Proposé à la bibliothèque le', readonly=True)
     image = fields.Image('Photo', max_width=1024, max_height=1024)
     projet_ids = fields.One2many('tricot.projet', 'pattern_id', 'Projets')
     projet_count = fields.Integer('Nombre de projets', compute='_compute_projet_count')
@@ -59,6 +62,33 @@ class TricotPattern(models.Model):
     def _compute_projet_count(self):
         for pattern in self:
             pattern.projet_count = len(pattern.projet_ids)
+
+    def _is_moderator(self):
+        return self.env.su or self.env.user.has_group('tricot.group_tricot_moderator')
+
+    def write(self, vals):
+        if not self._is_moderator():
+            # Seule la modération approuve ou refuse : un auteur ne peut pas
+            # publier directement dans la bibliothèque.
+            if vals.get('moderation_state') in ('approved', 'refused'):
+                raise AccessError("Seule la modération peut approuver ou refuser un modèle.")
+            # Un modèle déjà publié et modifié repasse par la modération.
+            if 'file' in vals:
+                self.filtered(lambda p: p.moderation_state == 'approved').sudo().write(
+                    {'moderation_state': 'pending'})
+        return super().write(vals)
+
+    def action_publish(self):
+        """Demande de l'auteur : proposer le modèle à la bibliothèque publique."""
+        for pattern in self:
+            values = {'visibility': 'public'}
+            if pattern.moderation_state != 'approved':
+                values.update(moderation_state='pending', published_on=fields.Datetime.now())
+            pattern.write(values)
+
+    def action_unpublish(self):
+        """Retirer le modèle de la bibliothèque (il reste dans le compte)."""
+        self.write({'visibility': 'private', 'moderation_state': 'none'})
 
     def action_submit_moderation(self):
         self.filtered(lambda p: p.moderation_state in ('none', 'refused')).moderation_state = 'pending'

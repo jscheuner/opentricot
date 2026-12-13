@@ -83,7 +83,13 @@ async function device(browser, name) {
     throw new Error(`${name} : délai dépassé en attendant ${what}\n  écran : …${shown}`);
   };
   const text = () => evaluate('document.body.innerText');
-  const click = (label) =>
+  const click = async (label) => {
+    // Les cartes de l'accueil se remplissent juste après l'affichage (lecture du stockage).
+    const find = `[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === ${JSON.stringify(label)})`;
+    await waitFor(find, `le bouton « ${label} »`, 5000).catch(() => undefined);
+    return clickNow(label);
+  };
+  const clickNow = (label) =>
     evaluate(`(() => {
       const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)});
       if (!b) throw new Error('bouton introuvable : ' + ${JSON.stringify(label)});
@@ -125,6 +131,15 @@ try {
   const email = `essai-${Date.now()}@test.local`;
   const password = 'tricot-essai-1';
 
+  // A : un tricot commencé hors connexion, 7 mailles faites
+  await A.goto('#/accueil');
+  await A.click('Charger');
+  await A.waitFor(`location.hash.startsWith('#/suivi')`, 'le mode suivi');
+  for (let i = 0; i < 7; i++) {
+    await A.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`);
+  }
+  await sleep(600); // enregistrement local (400 ms)
+
   // A : création du compte
   await A.goto('#/accueil');
   await A.click('Créer un compte');
@@ -135,17 +150,34 @@ try {
   await A.waitFor(`/Connecté :/.test(document.body.innerText)`, 'la connexion');
   step(`compte créé et connecté sur A (${email})`);
 
-  // A : un tricot commencé, 7 mailles faites
-  await A.click('Charger');
-  await A.waitFor(`location.hash.startsWith('#/suivi')`, 'le mode suivi');
-  for (let i = 0; i < 7; i++) {
-    await A.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`);
-  }
-  await sleep(600); // enregistrement local (400 ms)
+  // A : envoi au compte du tricot commencé avant la connexion
   await A.goto('#/accueil');
   await A.syncAndWait();
   const onA = await A.projectLine();
   step(`A : ${onA}`);
+
+  // Bibliothèque : connecté, plus d'exemples ; ses modèles en ligne, à proposer
+  await A.goto('#/accueil');
+  if (await A.evaluate(`[...document.querySelectorAll('h2')].some((n) => n.textContent === 'Exemples')`)) {
+    throw new Error('les exemples sont encore affichés une fois connecté');
+  }
+  await A.goto('#/bibliotheque');
+  await A.waitFor(`/Mes modèles en ligne \\(1\\)/.test(document.body.innerText)`, 'mes modèles en ligne');
+  await A.evaluate('window.confirm = () => true');
+  await A.click('Proposer à la bibliothèque');
+  await A.waitFor(`/En attente de modération/.test(document.body.innerText)`, 'la proposition');
+  await A.click('Retirer de la bibliothèque');
+  await A.waitFor(`/Privé/.test(document.body.innerText) && !/En attente/.test(document.body.innerText)`, 'le retrait');
+  step('bibliothèque : exemples masqués une fois connecté, modèle proposé puis retiré');
+  await A.goto('#/accueil');
+
+  // B, sans compte : exemples visibles, bibliothèque publique seulement
+  await B.goto('#/accueil');
+  await B.waitFor(`[...document.querySelectorAll('h2')].some((n) => n.textContent === 'Exemples')`, 'les exemples');
+  await B.goto('#/bibliotheque');
+  await B.waitFor(`/Modèles publics \\(/.test(document.body.innerText) && /Connectez-vous/.test(document.body.innerText)`, 'la bibliothèque publique');
+  if (await B.evaluate(`/Mes modèles en ligne/.test(document.body.innerText)`)) throw new Error('B voit des modèles privés sans compte');
+  step('bibliothèque sans compte : modèles publics seulement');
 
   // B : connexion au même compte, le tricot arrive
   await B.goto('#/accueil');

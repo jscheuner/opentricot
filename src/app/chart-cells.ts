@@ -80,6 +80,8 @@ export function slotContent(slot: CompactSlot, options: SlotOptions): HTMLElemen
         else if (k === 2 && inside) text = String(cursor + 1);
         const node = cellNode(def, text, `${allDone ? 'done' : ''}${inside && k === 2 ? ' cur' : ''}`);
         if (options.key) node.dataset['k'] = options.key(item.first);
+        // Maille visée quand on touche ce carré : les bouts portent leur numéro.
+        node.dataset['i'] = String(k === 0 ? left : k === 4 ? right : inside ? cursor : item.first);
         return node;
       });
       content.push(

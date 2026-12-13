@@ -3,5 +3,7 @@
     <record id="group_tricot_moderator" model="res.groups">
         <field name="name">OpenTricot : modération</field>
         <field name="implied_ids" eval="[Command.link(ref('base.group_user'))]"/>
+        <!-- L'administrateur modère la bibliothèque dès l'installation. -->
+        <field name="user_ids" eval="[Command.link(ref('base.user_admin'))]"/>
     </record>
 </odoo>

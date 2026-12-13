@@ -27,6 +27,7 @@ import {
 } from '../../engine/index.js';
 import { getShow, slotContent } from '../chart-cells.js';
 import { clear, h, toast } from '../dom.js';
+import { icon } from '../icons.js';
 import { setPosition, setStep, state, touchProject } from '../state.js';
 
 let wakeLock: WakeLockSentinel | undefined;
@@ -151,7 +152,7 @@ function grid(rows: ExpandedRow[], current: ExpandedRow, cursor: number): HTMLEl
           ...(columns ? { style: `--n:${units[i]};--pad:${columnPad(first + i, count, units[i]!, slot.units)}` } : {}),
           title: slot.name ?? '',
         },
-        slotContent(slot, { ...(isCurrent ? { cursor } : {}), show, rtl, yarnColors }),
+        slotContent(slot, { ...(isCurrent ? { cursor } : {}), show, rtl, yarnColors, key: (i) => `${k}:${i}` }),
       );
     });
     const word = row.construction === 'round' ? 'Tour' : 'Rang';
@@ -171,7 +172,28 @@ function grid(rows: ExpandedRow[], current: ExpandedRow, cursor: number): HTMLEl
     );
   }
 
-  return h('div', { class: `fs-chart parts chart${physical ? ' chart--physical' : ''}` }, lines);
+  const chart = h('div', { class: `fs-chart parts chart${physical ? ' chart--physical' : ''}` }, lines);
+  // Toucher un carré (doigt, stylet ou souris) y place la position : utile
+  // pour rattraper des mailles tricotées sans compter. « Annuler » revient
+  // en arrière en cas de toucher involontaire.
+  chart.addEventListener('click', (event) => {
+    const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-k]');
+    if (!cell) return;
+    const [k, first] = cell.dataset['k']!.split(':').map(Number) as [number, number];
+    const target = built[k]?.row;
+    const stitch = cell.dataset['i'] !== undefined ? Number(cell.dataset['i']) : first;
+    const project = state.project;
+    if (!target || !project || Number.isNaN(stitch)) return;
+    const before = { ...project.position };
+    if (before.partId === target.partId && before.row === target.number && before.stitch === stitch) return;
+    setPosition({ partId: target.partId, row: target.number, stitch });
+    const word = target.construction === 'round' ? 'Tour' : 'Rang';
+    toast(`${word} ${target.number} · maille ${stitch + 1}`, 'info', {
+      label: 'Annuler',
+      run: () => setPosition(before),
+    });
+  });
+  return chart;
 }
 
 /** Mini-carte du tour : largeur proportionnelle au nombre de mailles. */
@@ -340,7 +362,14 @@ export function render(container: HTMLElement): void {
 
   // --- bas d'écran : toujours visible, à portée du pouce ------------------
   const bottom = h('div', { class: 'fs-bottom' });
-  bottom.appendChild(minimap(row, cursor));
+  bottom.appendChild(
+    h(
+      'div',
+      { class: 'fs-maprow' },
+      minimap(row, cursor),
+      h('span', { class: 'fs-progress', text: `${Math.round(info.progress * 100)} %` }),
+    ),
+  );
   bottom.appendChild(
     h(
       'div',
@@ -356,6 +385,7 @@ export function render(container: HTMLElement): void {
     { id: 'group', label: 'Groupe' },
     { id: 'row', label: part.construction === 'round' ? 'Tour' : 'Rang' },
   ];
+  const word = part.construction === 'round' ? 'tour' : 'rang';
 
   bottom.appendChild(
     h(
@@ -375,6 +405,44 @@ export function render(container: HTMLElement): void {
       ),
       h(
         'div',
+        { class: 'fs-tools' },
+        h(
+          'button',
+          {
+            class: 'fs-tool',
+            title: `Ajouter une note sur ce ${word}`,
+            attrs: { 'aria-label': `Ajouter une note sur ce ${word}` },
+            on: {
+              click: () => {
+                const text = prompt(`Note pour ${row.label} :`);
+                if (!text) return;
+                project.notes.push({
+                  id: randomId(),
+                  partId: row.partId,
+                  row: row.number,
+                  text,
+                  created: new Date().toISOString(),
+                });
+                touchProject();
+                render(container);
+              },
+            },
+          },
+          icon('pencil'),
+        ),
+        h(
+          'button',
+          {
+            class: 'fs-tool',
+            title: 'Voir la position sur le diagramme',
+            attrs: { 'aria-label': 'Voir la position sur le diagramme' },
+            on: { click: () => (location.hash = '#/diagramme') },
+          },
+          icon('grid'),
+        ),
+      ),
+      h(
+        'div',
         { class: 'fs-buttons' },
         h('button', {
           class: 'fs-minus',
@@ -388,37 +456,6 @@ export function render(container: HTMLElement): void {
           attrs: { 'aria-label': 'Avancer' },
           on: { click: () => step(1) },
         }),
-      ),
-      h(
-        'div',
-        { class: 'fs-extra' },
-        h('button', {
-          class: 'btn btn--ghost',
-          text: '✎ Note',
-          title: `Ajouter une note sur ce ${part.construction === 'round' ? 'tour' : 'rang'}`,
-          on: {
-            click: () => {
-              const text = prompt(`Note pour ${row.label} :`);
-              if (!text) return;
-              project.notes.push({
-                id: randomId(),
-                partId: row.partId,
-                row: row.number,
-                text,
-                created: new Date().toISOString(),
-              });
-              touchProject();
-              render(container);
-            },
-          },
-        }),
-        h('button', {
-          class: 'btn btn--ghost',
-          text: 'Diagramme',
-          title: 'Voir la position sur le diagramme',
-          on: { click: () => (location.hash = '#/diagramme') },
-        }),
-        h('span', { class: 'fs-progress', text: `${Math.round(info.progress * 100)} %` }),
       ),
     ),
   );

@@ -6,6 +6,9 @@
               action="tricot_pattern_action" sequence="10"/>
     <menuitem id="tricot_menu_projets" name="Projets" parent="tricot_menu_root"
               action="tricot_projet_action" sequence="20"/>
+    <menuitem id="tricot_menu_moderation" name="À modérer" parent="tricot_menu_root"
+              action="tricot_pattern_moderation_action" sequence="30"
+              groups="tricot.group_tricot_moderator"/>
     <menuitem id="tricot_menu_config" name="Configuration" parent="tricot_menu_root" sequence="90"
               groups="tricot.group_tricot_moderator"/>
     <menuitem id="tricot_menu_tags" name="Étiquettes" parent="tricot_menu_config"

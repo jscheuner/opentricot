@@ -95,6 +95,17 @@
         <field name="context">{'search_default_mine': 1}</field>
     </record>
 
+    <record id="tricot_pattern_moderation_action" model="ir.actions.act_window">
+        <field name="name">À modérer</field>
+        <field name="res_model">tricot.pattern</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('moderation_state', '=', 'pending')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aucun modèle en attente de modération.</p>
+            <p>Les modèles proposés à la bibliothèque depuis l'application apparaissent ici.</p>
+        </field>
+    </record>
+
     <record id="tricot_tag_action" model="ir.actions.act_window">
         <field name="name">Étiquettes</field>
         <field name="res_model">tricot.tag</field>

@@ -21,6 +21,8 @@ from odoo.exceptions import AccessDenied, AccessError, UserError, ValidationErro
 from odoo.http import request
 from odoo.http.session import authenticate, logout
 
+from ..models.tricot_pattern import LICENSES
+
 _logger = logging.getLogger(__name__)
 
 DEFAULT_ORIGINS = 'https://opentricot.org,http://localhost:8137,http://127.0.0.1:8137'
@@ -84,7 +86,7 @@ def api_route(path, methods=('GET',), write=False):
                 except ValueError:
                     return error("JSON invalide.", 400)
             try:
-                return func(self, body)
+                return func(self, body, **kwargs)
             except (AccessDenied, AccessError):
                 return error("Accès refusé.", 403)
             except (UserError, ValidationError) as exc:
@@ -97,6 +99,36 @@ def api_route(path, methods=('GET',), write=False):
         return wrapper
 
     return decorator
+
+
+LICENSE_LABELS = dict(LICENSES)
+MODERATION_LABELS = {
+    'none': 'Privé', 'pending': 'En attente de modération', 'approved': 'Publié', 'refused': 'Refusé',
+}
+
+
+def public_domain():
+    return [('active', '=', True), ('visibility', '=', 'public'),
+            ('moderation_state', '=', 'approved'), ('file', '!=', False)]
+
+
+def library_item(pattern, mine=False):
+    item = {
+        'id': pattern.id,
+        'uid': pattern.pattern_uid,
+        'title': pattern.name,
+        'author': pattern.author or '',  # jamais le nom du compte : seul l'auteur déclaré est public
+        'license': LICENSE_LABELS.get(pattern.license, pattern.license),
+        'sizes': pattern.size_labels or '',
+        'tags': pattern.tag_ids.mapped('name'),
+        'modified': pattern.client_modified or '',
+        'formatVersion': pattern.format_version or '',
+    }
+    if mine:
+        public = pattern.visibility == 'public' and pattern.moderation_state != 'none'
+        item['state'] = pattern.moderation_state if public or pattern.moderation_state == 'refused' else 'none'
+        item['stateLabel'] = MODERATION_LABELS[item['state']]
+    return item
 
 
 class TricotApi(http.Controller):
@@ -159,3 +191,57 @@ class TricotApi(http.Controller):
         if request.env.user._is_public():
             return error("Connexion requise.", 401)
         return reply(request.env['tricot.sync'].sync(body))
+
+    # ------------------------------------------------------------------
+    # Bibliothèque : modèles publics (approuvés) + ceux du compte connecté
+    # ------------------------------------------------------------------
+
+    @api_route('/api/tricot/bibliotheque')
+    def library(self, body):
+        Pattern = request.env['tricot.pattern']
+        public = Pattern.sudo().search(public_domain(), order='write_date desc', limit=500)
+        mine = Pattern.browse()
+        if not request.env.user._is_public():
+            mine = Pattern.search([('owner_id', '=', request.env.uid), ('file', '!=', False)],
+                                  order='write_date desc')
+        return reply({
+            'user': user_info(),
+            'mine': [library_item(p, mine=True) for p in mine],
+            'public': [library_item(p) for p in public],
+        })
+
+    def _readable(self, pattern_id):
+        """Le modèle s'il est public et approuvé, ou s'il appartient à la personne connectée."""
+        Pattern = request.env['tricot.pattern'].sudo()
+        pattern = Pattern.search([('id', '=', pattern_id), *public_domain()], limit=1)
+        if not pattern and not request.env.user._is_public():
+            pattern = request.env['tricot.pattern'].search(
+                [('id', '=', pattern_id), ('owner_id', '=', request.env.uid), ('file', '!=', False)], limit=1)
+        return pattern
+
+    @api_route('/api/tricot/bibliotheque/<int:pattern_id>/fichier')
+    def library_file(self, body, pattern_id):
+        pattern = self._readable(pattern_id)
+        if not pattern:
+            return error("Modèle introuvable.", 404)
+        content = pattern.file.content
+        return request.make_response(content, headers=[
+            ('Content-Type', 'application/zip'),
+            ('Content-Length', str(len(content))),
+            *cors_headers(),
+        ])
+
+    @api_route('/api/tricot/bibliotheque/<int:pattern_id>/publier', methods=('POST',), write=True)
+    def library_publish(self, body, pattern_id):
+        """Proposer (publish=true) ou retirer (publish=false) un de ses modèles."""
+        if request.env.user._is_public():
+            return error("Connexion requise.", 401)
+        pattern = request.env['tricot.pattern'].search(
+            [('id', '=', pattern_id), ('owner_id', '=', request.env.uid)], limit=1)
+        if not pattern:
+            return error("Modèle introuvable.", 404)
+        if body.get('publish'):
+            pattern.action_publish()
+        else:
+            pattern.action_unpublish()
+        return reply(library_item(pattern, mine=True))

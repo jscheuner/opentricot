@@ -72,9 +72,30 @@ export function pickFile(accept: string): Promise<File | undefined> {
   });
 }
 
-export function toast(message: string, kind: 'info' | 'error' = 'info'): void {
-  const node = h('div', { class: `toast toast--${kind}`, text: message });
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
+export function toast(message: string, kind: 'info' | 'error' = 'info', action?: ToastAction): void {
+  document.querySelectorAll('.toast--action').forEach((old) => old.remove());
+  const node = h('div', { class: `toast toast--${kind}${action ? ' toast--action' : ''}`, text: message });
+  if (action) {
+    node.appendChild(
+      h('button', {
+        class: 'toast-btn',
+        text: action.label,
+        on: {
+          click: () => {
+            node.remove();
+            action.run();
+          },
+        },
+      }),
+    );
+  }
   document.body.appendChild(node);
-  setTimeout(() => node.classList.add('toast--out'), 2600);
-  setTimeout(() => node.remove(), 3200);
+  const delay = action ? 5000 : 2600;
+  setTimeout(() => node.classList.add('toast--out'), delay);
+  setTimeout(() => node.remove(), delay + 600);
 }
