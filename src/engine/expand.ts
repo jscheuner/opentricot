@@ -6,7 +6,9 @@
  */
 
 import type {
+  Motif,
   Part,
+  Run,
   Pattern,
   RowGroup,
   RowNode,
@@ -31,9 +33,26 @@ export interface Issue {
   size?: SizeId;
 }
 
+/** Rang d'un motif d'où vient une série (« A.1, rang 3 »). */
+export interface MotifRef {
+  id: string;
+  name: string;
+  /** Rang du motif (1-based). */
+  row: number;
+  /** Numéro de l'occurrence du motif dans le rang (plusieurs A.1 dans un tour). */
+  occurrence: number;
+}
+
 export interface ExpandedRun {
   stitchId: string;
+  /** Le geste à faire (instruction du mode suivi, explications, comptes). */
   def: StitchDef;
+  /**
+   * L'aspect vu de l'endroit, pour le diagramme : sur un rang envers, une
+   * maille endroit se dessine comme une maille envers (`wrongSide`).
+   */
+  look: StitchDef;
+  motif?: MotifRef;
   count: number;
   note?: string;
   yarn?: string;
@@ -111,6 +130,7 @@ interface Ctx {
   held: Map<string, number>;
   rows: ExpandedRow[];
   part: Part;
+  motifs: Map<string, Motif>;
   live: number;
   nextSide: 'rs' | 'ws';
   truncated: boolean;
@@ -146,12 +166,18 @@ function expandSections(
   sections: Section[],
   scope: Scope,
   rowNumber: number,
+  side: 'rs' | 'ws',
 ): { sections: ExpandedSection[]; stitchCount: number; consumes: number; produces: number } {
   const out: ExpandedSection[] = [];
   let index = 0;
   let consumes = 0;
   let produces = 0;
   let runIndex = 0;
+  let occurrence = 0;
+
+  /** Aspect vu de l'endroit : seul un rang envers change le dessin. */
+  const lookOf = (def: StitchDef): StitchDef =>
+    side === 'ws' && def.wrongSide ? (ctx.catalog.get(def.wrongSide) ?? def) : def;
 
   sections.forEach((section, sectionSpecIndex) => {
     const repeats = Math.max(0, count(ctx, section.repeat, scope, `Section « ${section.name ?? sectionSpecIndex + 1} »`, rowNumber));
@@ -159,20 +185,19 @@ function expandSections(
       const runs: ExpandedRun[] = [];
       const firstIndex = index;
       let cells = 0;
-      for (const run of section.runs) {
-        const def = ctx.catalog.get(run.stitch);
+
+      const pushRun = (run: Run, stitchId: string, n: number, motif?: MotifRef): void => {
+        const def = ctx.catalog.get(stitchId);
         if (!def) {
-          addIssue(ctx, 'error', `Type de maille inconnu : « ${run.stitch} ».`, rowNumber);
-          continue;
+          addIssue(ctx, 'error', `Type de maille inconnu : « ${stitchId} ».`, rowNumber);
+          return;
         }
-        const n = Math.max(
-          0,
-          count(ctx, run.count, scope, `Série « ${def.label} »`, rowNumber),
-        );
-        if (n === 0) continue;
+        if (n === 0) return;
         runs.push({
-          stitchId: run.stitch,
+          stitchId,
           def,
+          look: lookOf(def),
+          ...(motif === undefined ? {} : { motif }),
           count: n,
           ...(run.note === undefined ? {} : { note: run.note }),
           ...(run.yarn === undefined ? {} : { yarn: run.yarn }),
@@ -189,6 +214,47 @@ function expandSections(
           const pool = run.pool ?? 'default';
           ctx.held.set(pool, (ctx.held.get(pool) ?? 0) + def.heldDelta * n);
         }
+      };
+
+      for (const run of section.runs) {
+        if (run.motif !== undefined) {
+          const motif = ctx.motifs.get(run.motif);
+          if (!motif) {
+            addIssue(ctx, 'error', `Motif inconnu : « ${run.motif} ».`, rowNumber);
+            continue;
+          }
+          const motifRow = count(ctx, run.row ?? 1, scope, `Rang du motif « ${motif.name} »`, rowNumber);
+          const spec = motif.rows[motifRow - 1];
+          if (!spec) {
+            addIssue(ctx, 'error', `Le motif « ${motif.name} » n'a pas de rang ${motifRow} (${motif.rows.length} rangs).`, rowNumber);
+            continue;
+          }
+          const times = Math.max(0, count(ctx, run.count, scope, `Répétition du motif « ${motif.name} »`, rowNumber));
+          // Le motif est écrit sur l'endroit : sur un rang envers, on le lit
+          // dans l'autre sens et chaque maille devient son équivalent envers.
+          const motifRuns = side === 'ws' ? [...spec.runs].reverse() : spec.runs;
+          for (let t = 0; t < times; t++) {
+            const ref: MotifRef = { id: motif.id, name: motif.name, row: motifRow, occurrence: ++occurrence };
+            for (const motifRun of motifRuns) {
+              if (motifRun.motif !== undefined || motifRun.stitch === undefined) {
+                addIssue(ctx, 'error', `Motif « ${motif.name} » : les motifs ne s'imbriquent pas, chaque série doit être une maille.`, rowNumber);
+                continue;
+              }
+              const def = ctx.catalog.get(motifRun.stitch);
+              const stitchId = side === 'ws' && def?.wrongSide ? def.wrongSide : motifRun.stitch;
+              const n = Math.max(0, count(ctx, motifRun.count, scope, `Motif « ${motif.name} », rang ${motifRow}`, rowNumber));
+              pushRun({ ...motifRun, ...(run.note === undefined ? {} : { note: run.note }) }, stitchId, n, ref);
+            }
+          }
+          continue;
+        }
+        if (run.stitch === undefined) {
+          addIssue(ctx, 'error', 'Une série doit indiquer une maille (« stitch ») ou un motif (« motif »).', rowNumber);
+          continue;
+        }
+        const label = ctx.catalog.get(run.stitch)?.label ?? run.stitch;
+        const n = Math.max(0, count(ctx, run.count, scope, `Série « ${label} »`, rowNumber));
+        pushRun(run, run.stitch, n);
       }
       out.push({
         ...(section.name === undefined ? {} : { name: section.name }),
@@ -231,7 +297,7 @@ function expandGroup(ctx: Ctx, group: RowGroup, loopScope: Scope): void {
     if (ctx.part.construction === 'flat') ctx.nextSide = side === 'rs' ? 'ws' : 'rs';
 
     const label = rowLabel(ctx.part, number, group, repeats);
-    const { sections, stitchCount, consumes, produces } = expandSections(ctx, group.sections, scope, number);
+    const { sections, stitchCount, consumes, produces } = expandSections(ctx, group.sections, scope, number, side);
     const liveBefore = ctx.live;
     const shortRow = group.shortRow === true;
 
@@ -317,6 +383,7 @@ export function expandPattern(pattern: Pattern, sizeId?: SizeId): ExpandedPatter
     issues.push({ severity: 'error', size, message: `Variables du modèle : ${String(err)}` });
   }
 
+  const motifs = new Map((pattern.motifs ?? []).map((m) => [m.id, m]));
   const parts: ExpandedPart[] = [];
   const endBy = new Map<string, number>();
   let previousEnd = 0;
@@ -330,6 +397,7 @@ export function expandPattern(pattern: Pattern, sizeId?: SizeId): ExpandedPatter
       held,
       rows: [],
       part,
+      motifs,
       live: 0,
       nextSide: part.firstSide ?? 'rs',
       truncated: false,
@@ -402,4 +470,71 @@ export function stitchAt(
     }
   }
   return undefined;
+}
+
+/**
+ * Déroule un motif seul, rang par rang, vu de l'endroit : la base des
+ * mini-diagrammes (A.1, A.2…) de l'écran et du PDF. Les comptes de mailles
+ * ne sont pas vérifiés ici : c'est l'ouvrage qui les vérifie.
+ */
+export function expandMotif(pattern: Pattern, motifId: string, sizeId?: SizeId): ExpandedPart | undefined {
+  const motif = pattern.motifs?.find((m) => m.id === motifId);
+  if (!motif) return undefined;
+  const size = sizeId ?? pattern.sizes[0]?.id ?? 'unique';
+  let base: Record<string, number> = {};
+  try {
+    base = resolveVariables(pattern.variables, size);
+  } catch {
+    /* signalé par la validation du modèle */
+  }
+  const part: Part = { id: `motif:${motif.id}`, name: motif.name, construction: 'round', rows: [] };
+  const ctx: Ctx = {
+    size,
+    base,
+    catalog: stitchCatalog(pattern.stitches),
+    issues: [],
+    held: new Map(),
+    rows: [],
+    part,
+    motifs: new Map((pattern.motifs ?? []).map((m) => [m.id, m])),
+    live: 0,
+    nextSide: 'rs',
+    truncated: false,
+  };
+  motif.rows.forEach((spec, i) => {
+    const number = i + 1;
+    const { sections, stitchCount, consumes, produces } = expandSections(
+      ctx,
+      [{ name: motif.name, runs: [{ motif: motif.id, row: number }] }],
+      { ...base, row: number },
+      number,
+      'rs',
+    );
+    ctx.rows.push({
+      key: `${part.id}:${number}`,
+      partId: part.id,
+      partName: motif.name,
+      construction: 'round',
+      number,
+      label: `Rang ${number}`,
+      side: 'rs',
+      ...(spec.note === undefined ? {} : { note: spec.note }),
+      shortRow: false,
+      sections,
+      stitchCount,
+      consumes,
+      produces,
+      liveBefore: consumes,
+      liveAfter: produces,
+    });
+  });
+  return {
+    id: part.id,
+    name: motif.name,
+    construction: 'round',
+    ...(motif.note === undefined ? {} : { note: motif.note }),
+    startStitches: ctx.rows[0]?.consumes ?? 0,
+    endStitches: ctx.rows[ctx.rows.length - 1]?.produces ?? 0,
+    rows: ctx.rows,
+  };
 }

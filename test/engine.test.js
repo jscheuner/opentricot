@@ -249,6 +249,87 @@ test('regroupement des rangs : les numéros du modèle priment', () => {
   assert.equal(T.columnPad(1, 3, 10, 4), 3);
 });
 
+/** Petit modèle à plat : 2 rangs de côtes avec un motif « A » de 2 rangs. */
+function motifPattern(extra = {}) {
+  return {
+    format: 'tricot', schemaVersion: '0.2.0', id: 'motif-test', title: 'Test motifs',
+    sizes: [{ id: 'u', label: 'Unique' }],
+    motifs: [{
+      id: 'A', name: 'A.1',
+      rows: [
+        { runs: [{ stitch: 'k', count: 2 }, { stitch: 'yo' }, { stitch: 'p' }] }, // 3 → 4
+        { runs: [{ stitch: 'k', count: 3 }, { stitch: 'p' }] },                    // 4 → 4
+      ],
+    }],
+    parts: [{
+      id: 'p', name: 'Pièce', construction: 'flat', startStitches: 5,
+      rows: [
+        { sections: [{ name: 'Bord', runs: [{ stitch: 'k', count: 2 }] }, { name: 'Torsade', runs: [{ motif: 'A', row: 1 }] }] },
+        { sections: [{ name: 'Torsade', runs: [{ motif: 'A', row: 2 }] }, { name: 'Bord', runs: [{ stitch: 'p', count: 2 }] }] },
+      ],
+    }],
+    ...extra,
+  };
+}
+
+test('motifs : déroulés, lus à l’envers sur un rang envers, comptes vérifiés', () => {
+  const pattern = motifPattern();
+  const report = T.validatePattern(pattern);
+  assert.equal(report.ok, true, T.formatReport(report));
+  const e = T.expandPattern(pattern, 'u');
+  const [rs, ws] = e.parts[0].rows;
+  assert.equal(rs.liveAfter, 6);
+  // Rang endroit : le motif tel qu'écrit.
+  assert.deepEqual(rs.sections[1].runs.map((r) => r.stitchId), ['k', 'yo', 'p']);
+  assert.deepEqual(rs.sections[1].runs[0].motif, { id: 'A', name: 'A.1', row: 1, occurrence: 1 });
+  // Rang envers : lu dans l'autre sens, k ↔ p.
+  assert.equal(ws.side, 'ws');
+  assert.deepEqual(ws.sections[0].runs.map((r) => r.stitchId), ['k', 'p']);
+  assert.deepEqual(ws.sections[0].runs.map((r) => r.count), [1, 3]);
+  // Texte : le motif est cité, pas détaillé.
+  assert.match(T.rowBody(rs), /Torsade : A\.1, rang 1/);
+  // Instruction du mode suivi : on sait où on est dans le motif.
+  const info = T.positionInfo(e, { partId: 'p', row: 1, stitch: 2 });
+  assert.match(info.instruction, /A\.1, rang 1/);
+  // Mini-diagramme du motif.
+  const motif = T.expandMotif(pattern, 'A', 'u');
+  assert.equal(motif.rows.length, 2);
+  assert.deepEqual(T.motifText(motif)[0], 'Rang 1 : 2 m end., 1 jeté, 1 m env. (3 → 4 m)');
+});
+
+test('motifs : erreurs signalées', () => {
+  const unknown = motifPattern();
+  unknown.parts[0].rows[0].sections[1].runs = [{ motif: 'Z', row: 1 }];
+  assert.match(T.formatReport(T.validatePattern(unknown)), /motif inconnu « Z »/i);
+  const badRow = motifPattern();
+  badRow.parts[0].rows[0].sections[1].runs = [{ motif: 'A', row: 3 }];
+  assert.match(T.formatReport(T.validatePattern(badRow)), /n'a pas de rang 3/);
+  const nested = motifPattern();
+  nested.motifs[0].rows[0].runs.push({ motif: 'A' });
+  assert.equal(T.validatePattern(nested).ok, false);
+});
+
+test('rangs envers dessinés vus de l’endroit, gestes inchangés', () => {
+  const e = T.expandPattern(motifPattern(), 'u');
+  const ws = e.parts[0].rows[1];
+  const bord = ws.sections[1].runs[0];
+  assert.equal(bord.def.id, 'p', 'le geste reste « envers »');
+  assert.equal(bord.look.id, 'k', 'vu de l’endroit : une maille endroit');
+  const chart = T.buildCompactChart(e.parts[0]);
+  const wsRow = chart.rows.find((r) => r.row.side === 'ws');
+  const looks = wsRow.slots.flatMap((sl) => sl.items).map((i) => i.def.id);
+  // Gestes du rang envers, de gauche à droite : 1 end., 3 env. (motif), 2 env. (bord).
+  // Vus de l'endroit : 1 env., puis 5 end. — comme le rang 2 du motif sur l'endroit.
+  assert.deepEqual(looks, ['p', 'k', 'k', 'k', 'k', 'k']);
+});
+
+test('échantillon : mailles ou rangs, au moins un', () => {
+  assert.equal(T.validatePattern(motifPattern({ gauge: { rows: 28 } })).ok, true);
+  assert.equal(T.gaugeText({ rows: 28 }), '28 rangs pour 10 cm');
+  assert.equal(T.gaugeText({ stitches: 22, rows: 30, pattern: 'jersey' }), '22 m × 30 rangs pour 10 cm en jersey');
+  assert.equal(T.validatePattern(motifPattern({ gauge: { over: 10 } })).ok, false);
+});
+
 test('couleurs des mailles : palette, couleur du modèle, texte lisible', () => {
   const cat = T.stitchCatalog();
   assert.deepEqual(T.stitchColors(cat.get('k')), {});

@@ -130,8 +130,45 @@ function stitchOptions(catalog: Map<string, StitchDef>): HTMLElement[] {
   );
 }
 
+/** Série qui renvoie à un motif : rang et répétitions modifiables ici, le motif dans le JSON. */
+function motifRunRow(section: Section, index: number, container: HTMLElement): HTMLElement {
+  const run = section.runs[index]!;
+  const name = state.stored?.pattern.motifs?.find((m) => m.id === run.motif)?.name ?? run.motif;
+  return h(
+    'div',
+    { class: 'run run--motif' },
+    h('span', { class: 'run-motif', text: `Motif ${name}, rang` }),
+    h('input', {
+      class: 'run-count',
+      attrs: { type: 'text', value: formatCount(run.row ?? 1), title: 'Rang du motif : 3, ou = expression' },
+      on: {
+        change: (event) => {
+          run.row = parseCount((event.target as HTMLInputElement).value);
+          changed(container);
+        },
+      },
+    }),
+    h('input', {
+      class: 'run-count',
+      attrs: { type: 'text', value: formatCount(run.count), title: 'Nombre de répétitions du motif' },
+      on: {
+        change: (event) => {
+          run.count = parseCount((event.target as HTMLInputElement).value);
+          changed(container);
+        },
+      },
+    }),
+    iconButton('✕', 'Supprimer la série', () => {
+      section.runs.splice(index, 1);
+      if (section.runs.length === 0) section.runs.push({ stitch: 'k', count: 1 });
+      changed(container);
+    }, 'icon-btn--danger'),
+  );
+}
+
 function runRow(section: Section, index: number, catalog: Map<string, StitchDef>, container: HTMLElement): HTMLElement {
   const run = section.runs[index]!;
+  if (run.motif !== undefined) return motifRunRow(section, index, container);
   const select = h(
     'select',
     {
@@ -145,7 +182,7 @@ function runRow(section: Section, index: number, catalog: Map<string, StitchDef>
     },
     stitchOptions(catalog),
   );
-  select.value = run.stitch;
+  select.value = run.stitch ?? 'k';
 
   return h(
     'div',

@@ -71,15 +71,17 @@ export function buildChart(part: ExpandedPart, options: ChartOptions = {}): Char
     for (const section of row.sections) {
       if (offset > 0) dividers.push(rtl ? width - offset : offset);
       for (const run of section.runs) {
-        const w = stitchWidth(run.def);
-        legend.set(run.stitchId, run.def);
+        // Aspect vu de l'endroit : sur un rang envers, une maille endroit se dessine en envers.
+        const look = run.look;
+        const w = stitchWidth(look);
+        legend.set(look.id, look);
         for (let k = 0; k < run.count; k++) {
           const x = rtl ? width - offset - w : offset;
           cells.push({
             x,
             w,
-            symbol: run.def.symbol,
-            def: run.def,
+            symbol: look.symbol,
+            def: look,
             ...(run.yarn === undefined ? {} : { color: run.yarn }),
             title: `${section.name ? section.name + ' · ' : ''}${run.def.label}`,
             sectionIndex: run.sectionIndex,

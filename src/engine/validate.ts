@@ -9,7 +9,7 @@
  * juste n'est pas publiable (et c'est l'erreur classique d'une IA).
  */
 
-import type { Pattern, RowNode, SizeId } from './types.js';
+import type { Pattern, RowNode, Run, SizeId } from './types.js';
 import { isRowLoop } from './types.js';
 import { expandPattern, type Issue } from './expand.js';
 import { stitchCatalog } from './stitches.js';
@@ -59,6 +59,51 @@ function checkStructure(pattern: Pattern, issues: Issue[]): void {
   }
 
   const catalog = stitchCatalog(pattern.stitches);
+  const motifIds = new Set<string>();
+
+  /** Une série : une maille connue, ou un motif connu — jamais les deux. */
+  const checkRun = (run: Run, where: string, partId?: string, inMotif = false): void => {
+    if (run.stitch !== undefined && run.motif !== undefined) {
+      err(`${where} : une série indique à la fois une maille et un motif.`, partId);
+    } else if (run.motif !== undefined) {
+      if (inMotif) err(`${where} : les motifs ne s'imbriquent pas.`, partId);
+      else if (!motifIds.has(run.motif)) err(`${where} : motif inconnu « ${run.motif} ».`, partId);
+    } else if (run.stitch === undefined) {
+      err(`${where} : une série doit indiquer une maille ou un motif.`, partId);
+    } else if (!catalog.has(run.stitch)) {
+      err(`${where} : type de maille inconnu « ${run.stitch} ».`, partId);
+    } else if (run.row !== undefined) {
+      warn(`${where} : « row » ne sert qu'avec un motif.`, partId);
+    }
+  };
+
+  for (const def of pattern.stitches ?? []) {
+    if (def.wrongSide && !catalog.has(def.wrongSide)) {
+      err(`Maille « ${def.id} » : « wrongSide » renvoie à la maille inconnue « ${def.wrongSide} ».`);
+    }
+  }
+
+  for (const motif of pattern.motifs ?? []) {
+    if (!motif.id) err(`Le motif « ${motif.name ?? '?'} » n'a pas d'identifiant.`);
+    else if (motifIds.has(motif.id)) err(`Motif en double : « ${motif.id} ».`);
+    else motifIds.add(motif.id);
+  }
+  for (const motif of pattern.motifs ?? []) {
+    if (!Array.isArray(motif.rows) || motif.rows.length === 0) {
+      err(`Le motif « ${motif.name} » n'a aucun rang.`);
+      continue;
+    }
+    motif.rows.forEach((row, i) => {
+      if (!Array.isArray(row.runs) || row.runs.length === 0) warn(`Motif « ${motif.name} », rang ${i + 1} : aucune maille.`);
+      for (const run of row.runs ?? []) checkRun(run, `Motif « ${motif.name} », rang ${i + 1}`, undefined, true);
+    });
+  }
+
+  const gauge = pattern.gauge;
+  if (gauge && gauge.stitches === undefined && gauge.rows === undefined) {
+    err('Échantillon : indiquer au moins le nombre de mailles ou le nombre de rangs.');
+  }
+
   const partIds = new Set<string>();
   for (const part of pattern.parts) {
     if (!part.id) err(`La partie « ${part.name ?? '?'} » n’a pas d’identifiant.`);
@@ -87,9 +132,7 @@ function checkStructure(pattern: Pattern, issues: Issue[]): void {
           continue;
         }
         for (const run of section.runs) {
-          if (!catalog.has(run.stitch)) {
-            err(`« ${part.name} » : type de maille inconnu « ${run.stitch} ».`, part.id);
-          }
+          checkRun(run, `« ${part.name} »`, part.id);
         }
       }
     });

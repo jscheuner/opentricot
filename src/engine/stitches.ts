@@ -11,6 +11,7 @@ const defs: StitchDef[] = [
   // --- points de base -----------------------------------------------------
   {
     id: 'k',
+    wrongSide: 'p',
     label: 'maille endroit',
     abbr: 'm end.',
     symbol: '',
@@ -21,6 +22,7 @@ const defs: StitchDef[] = [
   },
   {
     id: 'p',
+    wrongSide: 'k',
     label: 'maille envers',
     abbr: 'm env.',
     symbol: '–',
@@ -31,6 +33,7 @@ const defs: StitchDef[] = [
   },
   {
     id: 'ktbl',
+    wrongSide: 'ptbl',
     label: 'maille endroit par le brin arrière',
     abbr: 'm end. tbr',
     symbol: '⊥',
@@ -41,6 +44,7 @@ const defs: StitchDef[] = [
   },
   {
     id: 'ptbl',
+    wrongSide: 'ktbl',
     label: 'maille envers par le brin arrière',
     abbr: 'm env. tbr',
     symbol: '⊤',
@@ -119,6 +123,7 @@ const defs: StitchDef[] = [
   // --- diminutions --------------------------------------------------------
   {
     id: 'k2tog',
+    wrongSide: 'p2tog',
     label: '2 mailles ensemble à l’endroit',
     abbr: '2 m ens. end.',
     symbol: '/',
@@ -161,6 +166,7 @@ const defs: StitchDef[] = [
   },
   {
     id: 'p2tog',
+    wrongSide: 'k2tog',
     label: '2 mailles ensemble à l’envers',
     abbr: '2 m ens. env.',
     symbol: '∩',

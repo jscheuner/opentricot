@@ -4,7 +4,7 @@
  */
 
 import type { ExpandedPart, ExpandedPattern, ExpandedRow, ExpandedRun, ExpandedSection } from './expand.js';
-import type { StitchDef } from './types.js';
+import type { Gauge, StitchDef } from './types.js';
 
 /**
  * « 30 m end. », « 2 jetés », « 3 × 2 m ens. end. ».
@@ -24,13 +24,47 @@ export function runText(run: ExpandedRun): string {
 }
 
 function runsSignature(runs: ExpandedRun[]): string {
-  return runs.map((r) => `${r.stitchId}:${r.count}:${r.note ?? ''}:${r.yarn ?? ''}`).join('|');
+  return runs
+    .map((r) => `${r.stitchId}:${r.count}:${r.note ?? ''}:${r.yarn ?? ''}:${r.motif ? `${r.motif.id}.${r.motif.row}` : ''}`)
+    .join('|');
+}
+
+/**
+ * Les séries d'une section, en texte. Un motif est cité par son nom et son
+ * rang (« A.1, rang 3 ») plutôt que maille par maille : c'est ainsi que les
+ * modèles publiés l'écrivent, et le détail est donné une fois avec le motif.
+ */
+function runsText(runs: ExpandedRun[]): string[] {
+  const out: { text: string; motif?: string; times: number }[] = [];
+  let occurrence = -1;
+  for (const run of runs) {
+    if (run.motif) {
+      if (run.motif.occurrence === occurrence) continue;
+      occurrence = run.motif.occurrence;
+      const text = `${run.motif.name}, rang ${run.motif.row}`;
+      const last = out[out.length - 1];
+      if (last && last.motif === text) last.times++;
+      else out.push({ text, motif: text, times: 1 });
+      continue;
+    }
+    occurrence = -1;
+    out.push({ text: runText(run), times: 1 });
+  }
+  return out.map((o) => (o.times > 1 ? `${o.times} × ${o.text}` : o.text)).filter(Boolean);
 }
 
 export function sectionText(section: ExpandedSection, withName = true): string {
-  const body = section.runs.map(runText).filter(Boolean).join(', ');
+  const body = runsText(section.runs).join(', ');
   if (withName && section.name) return `${section.name} : ${body}`;
   return body;
+}
+
+/** Les rangs d'un motif, en texte : « Rang 1 : 2 m end., 1 jeté… ». */
+export function motifText(motif: ExpandedPart): string[] {
+  return motif.rows.map((row) => {
+    const body = row.sections.flatMap((s) => s.runs).map(runText).filter(Boolean).join(', ');
+    return `${row.label} : ${body} (${row.consumes} → ${row.produces} m)${row.note ? ` · ${row.note}` : ''}`;
+  });
 }
 
 /** Regroupe les sections identiques qui se suivent (« Motif ×6 »). */
@@ -190,7 +224,11 @@ export function usedStitches(expanded: ExpandedPattern): StitchDef[] {
   for (const part of expanded.parts) {
     for (const row of part.rows) {
       for (const section of row.sections) {
-        for (const run of section.runs) used.set(run.stitchId, run.def);
+        for (const run of section.runs) {
+          used.set(run.stitchId, run.def);
+          // Les symboles des rangs envers (vus de l'endroit) doivent aussi être expliqués.
+          if (!used.has(run.look.id)) used.set(run.look.id, run.look);
+        }
       }
     }
   }
@@ -212,4 +250,13 @@ export function patternToPlainText(expanded: ExpandedPattern, options: TextOptio
     if (def.abbr) lines.push(`${def.abbr} — ${def.label}`);
   }
   return lines.join('\n');
+}
+
+/** « 22 m × 30 rangs pour 10 cm en jersey », « 28 rangs pour 10 cm ». */
+export function gaugeText(gauge: Gauge): string {
+  const parts = [
+    gauge.stitches !== undefined ? `${gauge.stitches} m` : '',
+    gauge.rows !== undefined ? `${gauge.rows} rangs` : '',
+  ].filter(Boolean);
+  return `${parts.join(' × ')} pour ${gauge.over ?? 10} cm${gauge.pattern ? ` en ${gauge.pattern}` : ''}`;
 }

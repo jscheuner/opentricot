@@ -5,7 +5,7 @@
  * Aucun serveur, aucune bibliothèque PDF, et les diagrammes restent vectoriels.
  */
 
-import { buildCompactChart, compactChartToSvg, patternText, usedStitches } from '../engine/index.js';
+import { buildCompactChart, compactChartToSvg, expandMotif, gaugeText, motifText, patternText, usedStitches } from '../engine/index.js';
 import { legendCell } from './cells.js';
 
 const ROWS_PER_PAGE = 40;
@@ -27,7 +27,7 @@ function metaTable(): HTMLElement | null {
     ['Petit matériel', meta.notions],
     [
       'Échantillon',
-      gauge ? `${gauge.stitches} m × ${gauge.rows} rangs pour ${gauge.over ?? 10} cm${gauge.pattern ? ` en ${gauge.pattern}` : ''}` : undefined,
+      gauge ? gaugeText(gauge) : undefined,
     ],
   ];
   const measurements = Object.entries(meta.measurements ?? {})
@@ -74,6 +74,20 @@ export function openPrintView(): void {
         h('h2', { text: section.heading }),
         section.part.note ? h('p', { class: 'part-note', text: section.part.note }) : null,
         h('ol', { class: 'print-rows' }, section.lines.map((line) => h('li', { text: line }))),
+      ),
+    );
+  }
+
+  for (const motif of expanded.pattern.motifs ?? []) {
+    const part = expandMotif(expanded.pattern, motif.id, expanded.size);
+    if (!part) continue;
+    root.appendChild(
+      h(
+        'section',
+        { class: 'print-part' },
+        h('h2', { text: `Motif ${motif.name}` }),
+        svg(compactChartToSvg(buildCompactChart(part, { group: false }), { cell: 14, show: 'symbols' })),
+        h('ol', { class: 'print-rows' }, motifText(part).map((line) => h('li', { text: line }))),
       ),
     );
   }

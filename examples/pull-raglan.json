@@ -1,6 +1,6 @@
 {
   "format": "tricot",
-  "schemaVersion": "0.1.0",
+  "schemaVersion": "0.2.0",
   "id": "pull-raglan-demo",
   "title": "Pull raglan de haut en bas",
   "sizes": [

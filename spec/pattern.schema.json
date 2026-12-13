@@ -1,73 +1,161 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://opentricot.org/schema/pattern-0.1.0.json",
+  "$id": "https://opentricot.org/schema/pattern-0.2.0.json",
   "title": "Modèle de tricot .tricot (pattern.json)",
   "description": "Modèle sémantique d'un tricot. Source unique de vérité : diagramme, explications, PDF et mode suivi en sont tous générés.",
   "type": "object",
-  "required": ["format", "schemaVersion", "id", "title", "sizes", "parts"],
+  "required": [
+    "format",
+    "schemaVersion",
+    "id",
+    "title",
+    "sizes",
+    "parts"
+  ],
   "additionalProperties": false,
   "properties": {
-    "format": { "const": "tricot" },
-    "schemaVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
-    "id": { "type": "string", "minLength": 1 },
-    "title": { "type": "string", "minLength": 1 },
+    "format": {
+      "const": "tricot"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
     "sizes": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/size" }
+      "items": {
+        "$ref": "#/$defs/size"
+      }
     },
-    "gauge": { "$ref": "#/$defs/gauge" },
-    "yarns": { "type": "array", "items": { "$ref": "#/$defs/yarn" } },
+    "gauge": {
+      "$ref": "#/$defs/gauge"
+    },
+    "yarns": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/yarn"
+      }
+    },
     "variables": {
       "description": "Valeurs réutilisables dans les expressions. Résolues dans l'ordre de déclaration : une variable peut utiliser les précédentes.",
       "type": "object",
-      "additionalProperties": { "$ref": "#/$defs/count" }
+      "additionalProperties": {
+        "$ref": "#/$defs/count"
+      }
     },
     "stitches": {
       "description": "Types de mailles propres au modèle (torsades, points fantaisie). Complètent ou remplacent le catalogue standard.",
       "type": "array",
-      "items": { "$ref": "#/$defs/stitchDef" }
+      "items": {
+        "$ref": "#/$defs/stitchDef"
+      }
+    },
+    "motifs": {
+      "description": "Motifs déclarés une fois (A.1, A.2…) et utilisés dans les rangs par { \"motif\": id, \"row\": n }.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/motif"
+      }
     },
     "parts": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/part" }
+      "items": {
+        "$ref": "#/$defs/part"
+      }
     }
   },
   "$defs": {
     "size": {
       "type": "object",
-      "required": ["id", "label"],
+      "required": [
+        "id",
+        "label"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "label": { "type": "string", "minLength": 1 }
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "gauge": {
       "type": "object",
-      "required": ["stitches", "rows"],
       "additionalProperties": false,
       "properties": {
-        "stitches": { "type": "number", "exclusiveMinimum": 0 },
-        "rows": { "type": "number", "exclusiveMinimum": 0 },
-        "over": { "type": "number", "exclusiveMinimum": 0, "default": 10, "description": "Côté du carré d'échantillon, en cm." },
-        "pattern": { "type": "string", "description": "Point utilisé pour l'échantillon (jersey, point de riz…)." }
-      }
+        "stitches": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "rows": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "over": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 10,
+          "description": "Côté du carré d'échantillon, en cm."
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Point utilisé pour l'échantillon (jersey, point de riz…)."
+        }
+      },
+      "description": "Échantillon pour 10 cm (ou `over` cm) : mailles et / ou rangs, au moins l'un des deux.",
+      "anyOf": [
+        {
+          "required": [
+            "stitches"
+          ]
+        },
+        {
+          "required": [
+            "rows"
+          ]
+        }
+      ]
     },
     "yarn": {
       "type": "object",
-      "required": ["id", "label"],
+      "required": [
+        "id",
+        "label"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "label": { "type": "string" },
-        "color": { "type": "string", "description": "Couleur CSS pour le diagramme." }
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "description": "Couleur CSS pour le diagramme."
+        }
       }
     },
     "expr": {
       "type": "object",
-      "required": ["expr"],
+      "required": [
+        "expr"
+      ],
       "additionalProperties": false,
       "properties": {
         "expr": {
@@ -79,106 +167,380 @@
     "count": {
       "description": "Nombre de mailles : constant, par taille, ou calculé.",
       "oneOf": [
-        { "type": "integer", "minimum": 0 },
+        {
+          "type": "integer",
+          "minimum": 0
+        },
         {
           "type": "object",
           "description": "Valeur par taille. La clé « * » sert de valeur par défaut.",
           "minProperties": 1,
-          "patternProperties": { "^[^ ]+$": { "type": "number" } },
+          "patternProperties": {
+            "^[^ ]+$": {
+              "type": "number"
+            }
+          },
           "additionalProperties": false
         },
-        { "$ref": "#/$defs/expr" }
+        {
+          "$ref": "#/$defs/expr"
+        }
       ]
     },
     "stitchDef": {
       "type": "object",
-      "required": ["id", "label", "abbr", "symbol", "consumes", "produces", "category"],
+      "required": [
+        "id",
+        "label",
+        "abbr",
+        "symbol",
+        "consumes",
+        "produces",
+        "category"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "label": { "type": "string", "minLength": 1 },
-        "abbr": { "type": "string" },
-        "abbrPlural": { "type": "string" },
-        "symbol": { "type": "string" },
-        "consumes": { "type": "integer", "minimum": 0, "description": "Mailles prises sur le rang précédent." },
-        "produces": { "type": "integer", "minimum": 0, "description": "Mailles obtenues sur le rang en cours." },
-        "width": { "type": "integer", "minimum": 1, "description": "Largeur en cases du diagramme." },
-        "heldDelta": { "type": "integer", "description": "Mailles mises en attente (+) ou reprises (−)." },
-        "category": { "enum": ["base", "decrease", "increase", "cable", "edge", "hold", "other"] },
-        "description": { "type": "string", "description": "Instruction affichée maille par maille en mode suivi." },
-        "color": { "type": "string" },
-        "noStitch": { "type": "boolean" }
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "abbr": {
+          "type": "string"
+        },
+        "abbrPlural": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "consumes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Mailles prises sur le rang précédent."
+        },
+        "produces": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Mailles obtenues sur le rang en cours."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Largeur en cases du diagramme."
+        },
+        "heldDelta": {
+          "type": "integer",
+          "description": "Mailles mises en attente (+) ou reprises (−)."
+        },
+        "category": {
+          "enum": [
+            "base",
+            "decrease",
+            "increase",
+            "cable",
+            "edge",
+            "hold",
+            "other"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "description": "Instruction affichée maille par maille en mode suivi."
+        },
+        "color": {
+          "type": "string"
+        },
+        "noStitch": {
+          "type": "boolean"
+        },
+        "wrongSide": {
+          "type": "string",
+          "description": "Identifiant de la même maille travaillée de l'autre côté (endroit ↔ envers, ex. k ↔ p). Sert à dessiner les rangs envers vus de l'endroit et à lire un motif sur un rang envers."
+        }
       }
     },
     "run": {
-      "description": "Une suite de mailles identiques.",
+      "description": "Une suite de mailles identiques (`stitch`), ou un rang d'un motif (`motif` + `row`).",
       "type": "object",
-      "required": ["stitch"],
       "additionalProperties": false,
       "properties": {
-        "stitch": { "type": "string", "minLength": 1 },
-        "count": { "$ref": "#/$defs/count" },
-        "note": { "type": "string" },
-        "yarn": { "type": "string" },
-        "pool": { "type": "string", "description": "Réserve de mailles en attente visée." }
+        "stitch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "motif": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifiant d'un motif de `motifs`."
+        },
+        "row": {
+          "$ref": "#/$defs/count",
+          "description": "Rang du motif à tricoter (1 = rang du bas). Avec `motif` seulement."
+        },
+        "count": {
+          "$ref": "#/$defs/count",
+          "description": "Nombre de mailles ; pour un motif, nombre de répétitions côte à côte."
+        },
+        "note": {
+          "type": "string"
+        },
+        "yarn": {
+          "type": "string"
+        },
+        "pool": {
+          "type": "string",
+          "description": "Réserve de mailles en attente visée."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "stitch"
+          ],
+          "not": {
+            "required": [
+              "motif"
+            ]
+          }
+        },
+        {
+          "required": [
+            "motif"
+          ],
+          "not": {
+            "required": [
+              "stitch"
+            ]
+          }
+        }
+      ]
+    },
+    "motifRun": {
+      "description": "Une série dans un rang de motif : toujours une maille, les motifs ne s'imbriquent pas.",
+      "type": "object",
+      "required": [
+        "stitch"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "stitch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "$ref": "#/$defs/count"
+        },
+        "note": {
+          "type": "string"
+        },
+        "yarn": {
+          "type": "string"
+        },
+        "pool": {
+          "type": "string"
+        }
+      }
+    },
+    "motif": {
+      "description": "Un motif (A.1…) : un petit diagramme de quelques rangs. Chaque rang est écrit comme on le tricote sur l'endroit ; sur un rang envers, il est lu dans l'autre sens et chaque maille est remplacée par son `wrongSide`.",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "rows"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "runs"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "runs": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/motifRun"
+                }
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     },
     "section": {
       "description": "Un groupe de mailles nommé dans un rang (Devant, Raglan, Torsade A.1…).",
       "type": "object",
-      "required": ["runs"],
+      "required": [
+        "runs"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string" },
-        "repeat": { "$ref": "#/$defs/count" },
-        "runs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/run" } }
+        "name": {
+          "type": "string"
+        },
+        "repeat": {
+          "$ref": "#/$defs/count"
+        },
+        "runs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/run"
+          }
+        }
       }
     },
     "rowGroup": {
       "description": "Un rang (ou tour), éventuellement répété tel quel.",
       "type": "object",
-      "required": ["sections"],
+      "required": [
+        "sections"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string" },
-        "label": { "type": "string" },
-        "repeat": { "$ref": "#/$defs/count" },
-        "side": { "enum": ["rs", "ws"] },
-        "note": { "type": "string" },
-        "shortRow": { "type": "boolean" },
-        "sections": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/section" } }
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "repeat": {
+          "$ref": "#/$defs/count"
+        },
+        "side": {
+          "enum": [
+            "rs",
+            "ws"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "shortRow": {
+          "type": "boolean"
+        },
+        "sections": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/section"
+          }
+        }
       }
     },
     "rowLoop": {
       "description": "Une séquence de rangs répétée en bloc.",
       "type": "object",
-      "required": ["repeat", "rows"],
+      "required": [
+        "repeat",
+        "rows"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string" },
-        "label": { "type": "string" },
-        "note": { "type": "string" },
-        "repeat": { "$ref": "#/$defs/count" },
-        "var": { "type": "string", "description": "Nom de la variable d'index (0 au premier passage)." },
-        "rows": { "type": "array", "items": { "$ref": "#/$defs/rowNode" } }
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "repeat": {
+          "$ref": "#/$defs/count"
+        },
+        "var": {
+          "type": "string",
+          "description": "Nom de la variable d'index (0 au premier passage)."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rowNode"
+          }
+        }
       }
     },
     "rowNode": {
-      "oneOf": [{ "$ref": "#/$defs/rowGroup" }, { "$ref": "#/$defs/rowLoop" }]
+      "oneOf": [
+        {
+          "$ref": "#/$defs/rowGroup"
+        },
+        {
+          "$ref": "#/$defs/rowLoop"
+        }
+      ]
     },
     "part": {
       "type": "object",
-      "required": ["id", "name", "construction", "rows"],
+      "required": [
+        "id",
+        "name",
+        "construction",
+        "rows"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "name": { "type": "string", "minLength": 1 },
-        "construction": { "enum": ["flat", "round"] },
-        "startStitches": { "$ref": "#/$defs/count" },
-        "startFrom": { "type": "string", "description": "Reprend le compte de mailles de cette partie." },
-        "firstSide": { "enum": ["rs", "ws"] },
-        "note": { "type": "string" },
-        "rows": { "type": "array", "items": { "$ref": "#/$defs/rowNode" } }
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "construction": {
+          "enum": [
+            "flat",
+            "round"
+          ]
+        },
+        "startStitches": {
+          "$ref": "#/$defs/count"
+        },
+        "startFrom": {
+          "type": "string",
+          "description": "Reprend le compte de mailles de cette partie."
+        },
+        "firstSide": {
+          "enum": [
+            "rs",
+            "ws"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rowNode"
+          }
+        }
       }
     }
   }

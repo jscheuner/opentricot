@@ -10,6 +10,7 @@
 import {
   buildCompactChart,
   columnPad,
+  expandMotif,
   compactRowOf,
   stitchAt,
   stitchInstruction,
@@ -176,6 +177,48 @@ function partBlock(chart: CompactChart, infos: Map<string, CellInfo>): HTMLEleme
   );
 }
 
+/** Mini-diagrammes des motifs (A.1, A.2…), vus de l'endroit, rang 1 en bas. */
+function motifBlocks(): HTMLElement | null {
+  const { expanded } = state;
+  const motifs = expanded?.pattern.motifs ?? [];
+  if (!expanded || motifs.length === 0) return null;
+  return h(
+    'section',
+    { class: 'motifs' },
+    h('h2', { text: 'Motifs' }),
+    h(
+      'div',
+      { class: 'motif-list' },
+      motifs.map((motif) => {
+        const part = expandMotif(expanded.pattern, motif.id, expanded.size);
+        if (!part) return null;
+        const chart = buildCompactChart(part, { group: false });
+        const rows = [...chart.rows].reverse().map((r) =>
+          h(
+            'div',
+            { class: 'row' },
+            h('div', { class: 'lab motif-lab', text: String(r.from) }),
+            h(
+              'div',
+              { class: 'cells-row' },
+              r.slots.map((slot) =>
+                h('div', { class: 'slot slot--all motif-slot', style: `--n:${chart.width}` }, slotContent(slot, { show: 'symbols', rtl: true })),
+              ),
+            ),
+          ),
+        );
+        return h(
+          'div',
+          { class: 'motif card' },
+          h('h3', { text: motif.name }),
+          motif.note ? h('p', { class: 'small', text: motif.note }) : null,
+          h('div', { class: 'chart' }, rows),
+        );
+      }),
+    ),
+  );
+}
+
 function legend(charts: CompactChart[]): HTMLElement {
   const seen = new Map<string, StitchDef>();
   for (const chart of charts) for (const def of chart.legend) seen.set(def.id, def);
@@ -296,6 +339,7 @@ export function render(container: HTMLElement): void {
   })() : '';
 
   const parts = h('div', { class: 'parts', style: `--u:${cell}px` }, charts.map((c) => partBlock(c, infos)));
+  const motifs = motifBlocks();
 
   container.replaceChildren(
     h(
@@ -377,6 +421,7 @@ export function render(container: HTMLElement): void {
       position ? h('p', { class: 'where-line' }, 'Vous êtes à : ', h('b', { text: position })) : null,
     ),
     legend(charts),
+    ...(motifs ? [motifs] : []),
     parts,
     h('p', {
       class: 'small',

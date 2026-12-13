@@ -1,4 +1,4 @@
-# Le format `.tricot` — version 0.1.0
+# Le format `.tricot` — version 0.2.0
 
 *Spécification publiée sous licence **CC BY 4.0** : n'importe quel logiciel peut
 l'implémenter, librement et sans contrepartie.*
@@ -33,13 +33,14 @@ Schéma JSON : [`pattern.schema.json`](pattern.schema.json) (draft 2020-12).
 ```jsonc
 {
   "format": "tricot",
-  "schemaVersion": "0.1.0",
+  "schemaVersion": "0.2.0",
   "id": "pull-raglan-demo",          // identifiant stable du modèle
   "title": "Pull raglan de haut en bas",
   "sizes": [{ "id": "s", "label": "S" }, { "id": "xxl", "label": "XXL" }],
-  "gauge": { "stitches": 22, "rows": 30, "over": 10, "pattern": "jersey" },
+  "gauge": { "stitches": 22, "rows": 30, "over": 10, "pattern": "jersey" }, // l'un des deux peut manquer
   "variables": { "mEncolure": { "s": 88, "xxl": 104 } },
   "stitches": [ /* types de mailles propres au modèle */ ],
+  "motifs": [ /* motifs déclarés une fois : A.1, A.2… */ ],
   "parts": [ /* l'ouvrage, dans l'ordre où on le tricote */ ]
 }
 ```
@@ -52,6 +53,7 @@ pattern
     └── rowNode   rang, ou répétition de rangs
         └── section   groupe nommé dans le rang (Devant, Raglan, Torsade A.1)
             └── run       suite de mailles identiques (« 30 m end. »)
+                          ou rang d'un motif (« A.1, rang 3 »)
 ```
 
 Une **partie** (`part`) se tricote `flat` (en allers-retours) ou `round`
@@ -96,6 +98,7 @@ Chaque maille a un type, décrit par :
 | `width` | largeur en cases du diagramme |
 | `symbol`, `abbr`, `label` | diagramme, explications, légende |
 | `description` | instruction affichée maille par maille en mode suivi |
+| `wrongSide` | la même maille travaillée de l'autre côté (endroit ↔ envers) |
 
 Le **catalogue standard** couvre : endroit, envers, brin arrière, maille
 glissée, jeté (y compris le jeté à tricoter par le brin arrière), augmentations
@@ -108,13 +111,56 @@ Une torsade est **une seule maille** au sens du format (par exemple
 `consumes: 4, produces: 4, width: 4`) : en mode suivi, elle correspond à un seul
 geste, avec sa propre description.
 
-### 2.4 Sens de lecture
+### 2.4 Sens de lecture et rangs envers
 
 Les sections et les séries sont écrites **dans l'ordre où on les tricote**.
 Au rendu : rangs endroit et tours de droite à gauche, rangs envers de gauche à
 droite, rang 1 en bas du diagramme. Pour une partie `flat`, le côté alterne
 automatiquement à partir de `firstSide` (endroit par défaut) ; `side` sur un
 rang force le côté.
+
+Un rang envers est écrit avec **les gestes réels** (« 1 m env. » quand on
+tricote une maille envers), mais le diagramme le **dessine vu de l'endroit**,
+comme tous les diagrammes publiés : chaque maille y prend le symbole de son
+`wrongSide`. Une maille endroit tricotée sur l'envers apparaît donc comme une
+maille envers. Les explications et le mode suivi donnent toujours le geste.
+
+Le catalogue standard relie `k` ↔ `p`, `ktbl` ↔ `ptbl` et `k2tog` ↔ `p2tog`.
+Une maille sans `wrongSide` (jeté, maille glissée, torsade…) garde son symbole.
+
+### 2.5 Motifs
+
+Un motif (A.1, A.2…) est un petit diagramme déclaré **une seule fois** dans
+`motifs`, puis utilisé dans les rangs :
+
+```jsonc
+"motifs": [{
+  "id": "A1", "name": "A.1",
+  "rows": [
+    { "runs": [{ "stitch": "c4f" }, { "stitch": "p", "count": 2 }] },
+    { "runs": [{ "stitch": "k", "count": 4 }, { "stitch": "p", "count": 2 }] }
+  ]
+}]
+// dans un rang :
+{ "name": "Torsade", "runs": [{ "motif": "A1", "row": { "expr": "rep % 2 + 1" }, "count": 4 }] }
+```
+
+- Chaque rang du motif est écrit **comme on le tricote sur l'endroit** (de
+  droite à gauche sur son diagramme). Utilisé sur un rang envers, il est lu dans
+  l'autre sens et chaque maille est remplacée par son `wrongSide` : le même
+  motif sert ainsi à plat et en rond.
+- `row` (1 = rang du bas) peut être calculé, `count` répète le motif côte à
+  côte. Les motifs ne s'imbriquent pas.
+- Les rangs d'un motif n'ont pas tous la même largeur : un rang peut consommer
+  et produire un nombre différent de mailles (jetés, diminutions). Ce sont les
+  rangs de l'ouvrage qui portent la validation des comptes.
+- Les explications citent le motif (« A.1, rang 3 ») et le détaillent une fois ;
+  le diagramme dessine ses mailles et un mini-diagramme par motif.
+
+### 2.6 Échantillon
+
+`gauge` donne le nombre de mailles et / ou de rangs pour 10 cm (ou `over` cm).
+L'un des deux peut manquer, mais pas les deux.
 
 ## 3. Validation — la règle non négociable
 
@@ -124,7 +170,8 @@ Pour **chaque taille** et **chaque rang** :
    est marqué `shortRow` (rang raccourci), où `Σ consumes ≤ mailles vivantes` ;
 2. les mailles vivantes deviennent `vivantes − Σ consumes + Σ produces` ;
 3. une réserve de mailles en attente ne peut jamais devenir négative ;
-4. tous les types de mailles utilisés doivent exister ;
+4. tous les types de mailles et tous les motifs utilisés doivent exister, et
+   chaque rang de motif appelé doit exister ;
 5. tout nombre de mailles doit être un entier positif.
 
 Un modèle qui viole 1, 3 ou 4 est **invalide** et ne doit pas être publié.

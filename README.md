@@ -63,7 +63,7 @@ Le site est **entièrement statique** : le contenu de `www/` après
 `npm run build` se déploie tel quel. À chaque envoi sur `main`, une GitHub
 Action compile, lance les tests et publie `www/` sur https://opentricot.org
 (GitHub Pages). Les schémas JSON y sont servis à l'adresse de leur `$id`,
-par exemple https://opentricot.org/schema/pattern-0.1.0.json.
+par exemple https://opentricot.org/schema/pattern-0.2.0.json.
 
 ## Organisation du dépôt
 

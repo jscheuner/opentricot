@@ -358,6 +358,15 @@ body[data-view="suivi"] .view {
   border-bottom: 1px solid var(--muted); margin: 0 2px 2px; line-height: 1.3; color: var(--ink);
 }
 .grp--cur .gl { color: var(--saffron-text); border-color: var(--saffron); }
+/* Mini-diagrammes des motifs : alignés à droite, comme on les lit sur l'endroit. */
+.motifs { margin: 0 0 1.75rem; --u: 22px; --pitch: calc(var(--u) + 1px); --sg: 6px; }
+.motifs h2 { margin-top: 0; }
+.motif-list { display: flex; flex-wrap: wrap; gap: 1rem; }
+.motif { padding: .8rem 1rem; flex: 0 1 26rem; }
+.motifs .row { display: flex; align-items: center; margin-bottom: 3px; width: max-content; }
+.motif h3 { margin-bottom: .4rem; }
+.motif .lab.motif-lab { flex-basis: 2rem; background: var(--card); font-size: .75rem; justify-content: center; }
+.motif-slot { width: calc(var(--n) * var(--pitch) - 1px); justify-content: flex-end; }
 .tip {
   position: fixed; z-index: 60; pointer-events: none; max-width: 290px; display: none;
   background: #1d1f23; color: #f2f1ee; font-size: .88rem; line-height: 1.35; padding: .5rem .7rem;
@@ -375,6 +384,8 @@ body[data-view="suivi"] .view {
 .rows { padding-left: 1.4rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .4rem .8rem .4rem 2.2rem; }
 .row-line { padding: .45rem .25rem; border-bottom: 1px solid var(--line); cursor: pointer; }
 .row-line:last-child { border-bottom: 0; }
+.row-line--static { cursor: default; }
+.row-line--static:hover { background: none; }
 .row-line:hover { background: var(--current); }
 /* Progression du suivi : rangs faits en sous-brillance, rang en cours en safran. */
 .row-line--done { opacity: .45; }

@@ -110,7 +110,8 @@ export interface PositionInfo {
 export function stitchInstruction(section: ExpandedSection | undefined, run: ExpandedRun | undefined): string {
   if (!run) return 'Ouvrage terminé';
   const base = run.def.description ?? run.def.label;
-  const parts = [run.note, base].filter(Boolean) as string[];
+  const where = run.motif ? `${run.motif.name}, rang ${run.motif.row}` : undefined;
+  const parts = [where, run.note, base].filter(Boolean) as string[];
   const text = parts.join(' — ');
   return section?.name ? `${section.name} : ${text}` : text;
 }

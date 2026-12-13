@@ -129,7 +129,8 @@ function flatten(parts: ExpandedSection[]): Flat[] {
   for (const section of parts) {
     for (const run of section.runs) {
       for (let k = 0; k < run.count; k++) {
-        out.push({ index: run.firstIndex + k, def: run.def, ...(run.yarn === undefined ? {} : { yarn: run.yarn }) });
+        // Le diagramme montre l'aspect vu de l'endroit (`look`), pas le geste.
+        out.push({ index: run.firstIndex + k, def: run.look, ...(run.yarn === undefined ? {} : { yarn: run.yarn }) });
       }
     }
   }
@@ -211,8 +212,13 @@ export function compactRowSlots(row: ExpandedRow): CompactSlot[] {
 }
 
 /** Construit le diagramme compact d'une partie. */
-export function buildCompactChart(part: ExpandedPart): CompactChart {
-  const rows: CompactRow[] = groupRows(part.rows).map((range) => ({
+export function buildCompactChart(part: ExpandedPart, options: { group?: boolean } = {}): CompactChart {
+  // Un motif (mini-diagramme) montre chaque rang, même identique au précédent.
+  const ranges =
+    options.group === false
+      ? part.rows.map((row) => ({ from: row.number, to: row.number, times: 1, row, last: row }))
+      : groupRows(part.rows);
+  const rows: CompactRow[] = ranges.map((range) => ({
     row: range.row,
     from: range.from,
     to: range.to,

@@ -3,7 +3,7 @@
  * Chaque rang est cliquable : il devient la position du mode suivi.
  */
 
-import { groupRows, patternText, rowBody, usedStitches } from '../../engine/index.js';
+import { expandMotif, gaugeText, groupRows, motifText, patternText, rowBody, usedStitches } from '../../engine/index.js';
 import { h } from '../dom.js';
 import { legendCell } from '../cells.js';
 import { setPosition, state } from '../state.js';
@@ -32,7 +32,7 @@ export function render(container: HTMLElement): void {
       gauge
         ? h('p', {
             class: 'muted',
-            text: `Échantillon : ${gauge.stitches} m × ${gauge.rows} rangs pour ${gauge.over ?? 10} cm${gauge.pattern ? ` en ${gauge.pattern}` : ''}`,
+            text: `Échantillon : ${gaugeText(gauge)}`,
           })
         : null,
       h(
@@ -67,6 +67,21 @@ export function render(container: HTMLElement): void {
     );
   } else {
     nodes.push(h('p', { class: 'badge badge--ok', text: 'Comptes de mailles vérifiés sur toutes les tailles' }));
+  }
+
+  // Les motifs sont détaillés une fois ; les rangs y renvoient (« A.1, rang 3 »).
+  for (const motif of expanded.pattern.motifs ?? []) {
+    const part = expandMotif(expanded.pattern, motif.id, expanded.size);
+    if (!part) continue;
+    nodes.push(
+      h(
+        'section',
+        { class: 'part part--motif' },
+        h('h2', { text: `Motif ${motif.name}` }),
+        h('p', { class: 'part-note', text: motif.note ?? 'Rangs lus sur l’endroit ; sur un rang envers, lire le rang dans l’autre sens.' }),
+        h('ol', { class: 'rows' }, motifText(part).map((line) => h('li', { class: 'row-line row-line--static', text: line }))),
+      ),
+    );
   }
 
   // La progression du mode suivi : rangs faits estompés, rang en cours en évidence.

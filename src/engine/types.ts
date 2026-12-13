@@ -5,7 +5,7 @@
  * le PDF et le mode suivi sont tous générés depuis ces structures.
  */
 
-export const SCHEMA_VERSION = '0.1.0';
+export const SCHEMA_VERSION = '0.2.0';
 
 /** Identifiant de taille (ex. « s », « xxl »). */
 export type SizeId = string;
@@ -26,10 +26,14 @@ export interface Size {
   label: string;
 }
 
-/** Échantillon : nombre de mailles / rangs pour 10 cm. */
+/**
+ * Échantillon : nombre de mailles et / ou de rangs pour 10 cm.
+ * L'un des deux peut manquer (un modèle ne donne parfois que les rangs),
+ * mais pas les deux.
+ */
 export interface Gauge {
-  stitches: number;
-  rows: number;
+  stitches?: number;
+  rows?: number;
   /** Côté du carré d'échantillon, en cm (10 par défaut). */
   over?: number;
   pattern?: string;
@@ -83,13 +87,27 @@ export interface StitchDef {
   color?: string;
   /** Case « pas de maille » (grisée). */
   noStitch?: boolean;
+  /**
+   * La même maille travaillée de l'autre côté (endroit ↔ envers) : une maille
+   * endroit tricotée sur un rang envers donne, vue de l'endroit, une maille
+   * envers. Sert à dessiner les rangs envers vus de l'endroit, et à lire un
+   * motif sur un rang envers.
+   */
+  wrongSide?: string;
 }
 
-/** Une suite de mailles identiques (« 30 m end. »). */
+/**
+ * Une suite de mailles identiques (« 30 m end. »), ou un rang d'un motif
+ * déclaré dans `motifs` (« A.1, rang 3 »).
+ */
 export interface Run {
   /** Identifiant d'un type de maille (catalogue standard ou `stitches`). */
-  stitch: string;
-  /** Nombre de mailles (1 par défaut). */
+  stitch?: string;
+  /** Identifiant d'un motif de `motifs` (à la place de `stitch`). */
+  motif?: string;
+  /** Rang du motif à tricoter (1 = rang du bas du diagramme du motif). */
+  row?: Count;
+  /** Nombre de mailles (1 par défaut) ; pour un motif, nombre de répétitions. */
   count?: Count;
   /** Précision affichée en mode suivi (« glisser 2 m sur l'aiguille à torsades »). */
   note?: string;
@@ -97,6 +115,28 @@ export interface Run {
   yarn?: string;
   /** Réserve de mailles en attente visée par cette maille. */
   pool?: string;
+}
+
+/**
+ * Un motif déclaré une fois (A.1, A.2…) : un petit diagramme de quelques
+ * rangs, auquel les rangs de l'ouvrage renvoient.
+ *
+ * Chaque rang du motif est écrit **comme on le tricote sur l'endroit**
+ * (de droite à gauche sur le diagramme). Utilisé sur un rang envers, il est
+ * lu à l'envers et chaque maille est remplacée par son `wrongSide`.
+ */
+export interface Motif {
+  id: string;
+  /** Nom affiché (« A.1 »). */
+  name: string;
+  note?: string;
+  rows: MotifRow[];
+}
+
+export interface MotifRow {
+  /** Mailles du rang, sur l'endroit ; les motifs ne s'imbriquent pas. */
+  runs: Run[];
+  note?: string;
 }
 
 /** Un groupe de mailles nommé à l'intérieur d'un rang (« Devant », « Raglan »). */
@@ -169,6 +209,8 @@ export interface Pattern {
   variables?: Record<string, Count>;
   /** Types de mailles ajoutés ou redéfinis par rapport au catalogue standard. */
   stitches?: StitchDef[];
+  /** Motifs déclarés une fois et utilisés dans les rangs (A.1, A.2…). */
+  motifs?: Motif[];
   parts: Part[];
 }
 
