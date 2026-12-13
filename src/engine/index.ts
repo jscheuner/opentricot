@@ -17,3 +17,4 @@ export * from './compact-chart.js';
 export * from './project.js';
 export * from './tricot-file.js';
 export { createZip, readZip, crc32 } from './zip.js';
+export * from './sync.js';

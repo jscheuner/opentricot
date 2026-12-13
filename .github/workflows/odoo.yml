@@ -1,0 +1,37 @@
+# Tests du module Odoo `tricot` (backend optionnel) dans Odoo 20 + PostgreSQL,
+# avec la même configuration Docker que le développement local.
+name: Module Odoo tricot
+
+on:
+  push:
+    branches: [main]
+    paths: ['odoo/**', '.github/workflows/odoo.yml']
+  pull_request:
+    paths: ['odoo/**', '.github/workflows/odoo.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: odoo
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configuration de test
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "ODOO_ADMIN_PASSWORD=$(openssl rand -hex 16)"
+            echo "ODOO_DB=tricot_ci"
+          } > .env
+      - name: Tests du module
+        run: |
+          docker compose up -d db
+          docker compose run --rm odoo -d tricot_ci -i tricot --test-enable --test-tags /tricot \
+            --stop-after-init --without-demo 2>&1 | tee tests.log
+          grep -q "0 failed, 0 error(s) of" tests.log

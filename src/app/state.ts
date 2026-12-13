@@ -5,6 +5,7 @@
 
 import {
   expandPattern,
+  isNewer,
   newProject,
   validatePattern,
   type ExpandedPattern,
@@ -60,7 +61,10 @@ export function openPattern(stored: StoredPattern, project?: Project): void {
   recompute();
   state.project = project ?? (state.expanded ? newProject(state.expanded) : undefined);
   prefs.set('lastPattern', stored.id);
-  if (state.project) void saveProject(state.project);
+  // Un projet existant n'est pas réenregistré à l'ouverture : sa date ne doit
+  // changer que si l'on tricote, sinon il l'emporterait à tort sur une
+  // progression plus récente faite sur un autre appareil.
+  if (!project && state.project) void saveProject(state.project);
   emit();
 }
 
@@ -170,4 +174,22 @@ export function recomputeNow(): void {
 /** Le projet ouvert suit-il bien le modèle ouvert ? */
 export function projectMatches(project: Project | undefined): boolean {
   return !!project && !!state.stored && project.patternId === state.stored.pattern.id;
+}
+
+/**
+ * Des modèles ou projets ont été reçus du compte : on met à jour ce qui est
+ * ouvert, sauf si l'appareil a lui-même plus récent (un +1 pas encore écrit).
+ */
+export function applyRemote(patterns: StoredPattern[], projects: Project[]): void {
+  const pattern = state.stored && patterns.find((p) => p.id === state.stored!.id);
+  if (pattern) state.stored = pattern;
+  const project = state.project && projects.find((p) => p.id === state.project!.id);
+  if (project && !pending && isNewer(project.modified, state.project!.modified)) {
+    state.project = project;
+    if (project.size) state.size = project.size;
+  }
+  if (pattern || project) recompute();
+  // Le modèle a pu changer sur l'autre appareil : la position doit rester dedans.
+  if (state.project && state.expanded) state.project.position = clampPosition(state.project.position);
+  emit();
 }

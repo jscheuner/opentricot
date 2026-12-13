@@ -5,7 +5,9 @@
  *  - position « Tour 38 · Maille 53 / 170 » et nom de la section en cours ;
  *  - instruction en gros caractères + la maille suivante ;
  *  - contrôle visuel sur 2 rangs en dessous et 2 au-dessus, colonnes alignées ;
- *  - fenêtre de 5 sections, séries longues résumées en 5 carrés + compteur ;
+ *  - le tour entier, centré sur la maille en cours et défilant à l'horizontale
+ *    (en paysage, l'écran plus large en montre davantage) ; séries longues
+ *    résumées en 5 carrés + compteur ;
  *  - mini-carte du tour proportionnelle au nombre de mailles ;
  *  - deux boutons seulement, −1 et +1, qui suivent le sélecteur de pas.
  */
@@ -26,8 +28,6 @@ import {
 import { getShow, slotContent } from '../chart-cells.js';
 import { clear, h, toast } from '../dom.js';
 import { setPosition, setStep, state, touchProject } from '../state.js';
-
-const WINDOW_SECTIONS = 5;
 
 let wakeLock: WakeLockSentinel | undefined;
 let keysBound = false;
@@ -87,8 +87,9 @@ function slotOf(slots: CompactSlot[], cursor: number): number {
 
 /**
  * Contrôle visuel : 2 rangs en dessous, 2 au-dessus, dessinés comme le
- * diagramme (carrés colorés numérotés, séries résumées en 5 carrés), sur une
- * fenêtre de 5 sections autour de la maille en cours, colonnes alignées.
+ * diagramme (carrés colorés numérotés, séries résumées en 5 carrés), colonnes
+ * alignées. Le tour est dessiné en entier : la carte défile à l'horizontale et
+ * s'ouvre centrée sur la maille en cours, sans jamais cacher le reste du tour.
  */
 function grid(rows: ExpandedRow[], current: ExpandedRow, cursor: number): HTMLElement {
   const show = getShow();
@@ -96,9 +97,9 @@ function grid(rows: ExpandedRow[], current: ExpandedRow, cursor: number): HTMLEl
   const built = rows.map((row) => ({ row, slots: compactRowSlots(row) }));
   const cur = built.find((b) => b.row === current)!;
   const count = cur.slots.length;
-  const span = Math.min(WINDOW_SECTIONS, count);
+  const span = count;
   const here = slotOf(cur.slots, cursor);
-  const first = Math.max(0, Math.min(here - Math.floor(span / 2), count - span));
+  const first = 0;
   const aligned = (slots: CompactSlot[]): boolean => slots.length === count;
   const total = (slots: CompactSlot[]): number => slots.reduce((n, sl) => n + sl.units, 0);
 
@@ -139,7 +140,7 @@ function grid(rows: ExpandedRow[], current: ExpandedRow, cursor: number): HTMLEl
     const { row, slots } = built[k]!;
     const isCurrent = row === current;
     const fits = aligned(slots);
-    const shown = fits ? slots.slice(first, first + span) : slots.slice(0, WINDOW_SECTIONS);
+    const shown = fits ? slots.slice(first, first + span) : slots;
     const rtl = row.side === 'rs';
     const nodes = shown.map((slot, i) => {
       const columns = fits && !physical;
@@ -393,7 +394,8 @@ export function render(container: HTMLElement): void {
         { class: 'fs-extra' },
         h('button', {
           class: 'btn btn--ghost',
-          text: '✎ Note sur ce rang',
+          text: '✎ Note',
+          title: `Ajouter une note sur ce ${part.construction === 'round' ? 'tour' : 'rang'}`,
           on: {
             click: () => {
               const text = prompt(`Note pour ${row.label} :`);
@@ -412,7 +414,8 @@ export function render(container: HTMLElement): void {
         }),
         h('button', {
           class: 'btn btn--ghost',
-          text: 'Voir sur le diagramme',
+          text: 'Diagramme',
+          title: 'Voir la position sur le diagramme',
           on: { click: () => (location.hash = '#/diagramme') },
         }),
         h('span', { class: 'fs-progress', text: `${Math.round(info.progress * 100)} %` }),
@@ -421,8 +424,19 @@ export function render(container: HTMLElement): void {
   );
   container.appendChild(bottom);
 
-  // La maille en cours au milieu de la carte, même sur un rang très large.
+  // Le tour en cours toujours en vue : l'écran est redessiné à chaque +1, et
+  // la zone défilante repartirait sinon en haut, sur les tours à venir, en
+  // laissant le tour en cours caché sous les commandes.
+  // Puis la maille en cours au milieu de la carte, même sur un rang très large.
   requestAnimationFrame(() => {
+    const curRow = scroll.querySelector<HTMLElement>('.row--cur');
+    if (curRow) {
+      const r = curRow.getBoundingClientRect();
+      const box = scroll.getBoundingClientRect();
+      // Centré si la place le permet ; sinon le tour en cours en haut de la zone.
+      const offset = box.height > r.height * 3 ? (box.height - r.height) / 2 : 8;
+      scroll.scrollTop += r.top - box.top - offset;
+    }
     const chart = container.querySelector<HTMLElement>('.fs-chart');
     const cur = chart?.querySelector<HTMLElement>('.row--cur .c.cur');
     if (!chart || !cur) return;

@@ -3,7 +3,19 @@
  * Chaque rang est cliquable : il devient la position du mode suivi.
  */
 
-import { expandMotif, gaugeText, groupRows, motifText, patternText, rowBody, usedStitches } from '../../engine/index.js';
+import {
+  expandMotif,
+  gaugeText,
+  groupRows,
+  motifText,
+  patternText,
+  rowBody,
+  rowSegments,
+  runText,
+  stitchAt,
+  usedStitches,
+  type RowRange,
+} from '../../engine/index.js';
 import { h } from '../dom.js';
 import { legendCell } from '../cells.js';
 import { setPosition, state } from '../state.js';
@@ -113,11 +125,16 @@ export function render(container: HTMLElement): void {
         else if (range.from <= position.row) rowState = 'current';
       }
       const word = part.construction === 'round' ? 'tour' : 'rang';
+      const repeat = rowState === 'current' && position ? currentRepeat(range, position.row, position.stitch) : undefined;
+      const inRun = rowState === 'current' && position ? stitchAt(rowOf(range, position.row), position.stitch) : undefined;
       const here =
         rowState === 'current' && position
           ? [
               range.times > 1 ? `${word} ${position.row - range.from + 1} / ${range.times}` : '',
+              repeat ? `répétition ${repeat.index} / ${repeat.times}` : '',
               `maille ${position.stitch + 1} / ${range.row.stitchCount}`,
+              // Où l'on en est dans la partie surlignée (« 11 / 14 »).
+              inRun && inRun.run.count > 1 && !inRun.run.motif ? `« ${runText(inRun.run)} » ${inRun.indexInRun + 1} / ${inRun.run.count}` : '',
             ]
               .filter(Boolean)
               .join(' · ')
@@ -137,7 +154,7 @@ export function render(container: HTMLElement): void {
             },
           },
           rowState === 'done' ? h('span', { class: 'row-check', text: '✓', attrs: { 'aria-label': 'tricoté' } }) : null,
-          h('span', { text: line }),
+          rowState === 'current' && position ? highlighted(line, range, position.row, position.stitch) : h('span', { text: line }),
           here ? h('span', { class: 'row-here', text: `Vous êtes ici · ${here}` }) : null,
         ),
       );
@@ -185,4 +202,34 @@ export function render(container: HTMLElement): void {
   // On arrive directement sur le rang en cours.
   const current = container.querySelector<HTMLElement>('.row-line--current');
   if (current) requestAnimationFrame(() => current.scrollIntoView({ block: 'center' }));
+}
+
+/** Le rang réellement en cours dans un groupe de rangs identiques. */
+function rowOf(range: RowRange, rowNumber: number): RowRange['row'] {
+  return rowNumber === range.last.number ? range.last : range.row;
+}
+
+function currentRepeat(range: RowRange, rowNumber: number, stitch: number): { index: number; times: number } | undefined {
+  return rowSegments(rowOf(range, rowNumber), stitch).find((s) => s.repeat)?.repeat;
+}
+
+/**
+ * Le texte du rang en cours, avec la partie de la maille en cours surlignée
+ * (comme le marqueur safran du suivi) et ce qui est déjà tricoté estompé.
+ */
+function highlighted(line: string, range: RowRange, rowNumber: number, stitch: number): HTMLElement {
+  const row = rowOf(range, rowNumber);
+  const body = rowBody(range.row);
+  const start = line.indexOf(' : ') + 3;
+  // Par sécurité : si le texte ne se découpe pas comme prévu, on l'affiche tel quel.
+  if (start < 3 || !line.startsWith(body, start) || rowBody(row) !== body) return h('span', { text: line });
+
+  const segments = rowSegments(row, stitch).map((segment) =>
+    segment.state === 'current'
+      ? h('mark', { class: 'here-mark', text: segment.text })
+      : segment.state === 'done'
+        ? h('span', { class: 'seg-done', text: segment.text })
+        : segment.text,
+  );
+  return h('span', {}, line.slice(0, start), ...segments, line.slice(start + body.length));
 }

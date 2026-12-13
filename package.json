@@ -12,7 +12,8 @@
     "check": "tsc -p tsconfig.json --noEmit",
     "serve": "node tools/serve.js",
     "dev": "npm run build && npm run serve",
-    "smoke": "npm run build && node tools/smoke.js"
+    "smoke": "npm run build && node tools/smoke.js",
+    "sync-smoke": "npm run build && node tools/sync-smoke.js"
   },
   "devDependencies": {
     "@fontsource-variable/figtree": "^5.3.1",

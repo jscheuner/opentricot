@@ -14,6 +14,8 @@ import {
 } from '../../engine/index.js';
 import { download, h, pickFile, toast } from '../dom.js';
 import { openPattern, state } from '../state.js';
+import { sync } from '../sync.js';
+import { accountBlock } from './account.js';
 import {
   deletePattern,
   deleteProject,
@@ -169,7 +171,8 @@ function patternCard(stored: StoredPattern, projects: Project[], refresh: () => 
         text: 'Supprimer',
         on: {
           click: () => {
-            if (!confirm(`Supprimer « ${stored.pattern.title} » de cet appareil ?`)) return;
+            const where = sync.account ? 'de cet appareil et de votre compte' : 'de cet appareil';
+            if (!confirm(`Supprimer « ${stored.pattern.title} » ${where} ?`)) return;
             void (async () => {
               await deletePattern(stored.id);
               if (project) await deleteProject(project.id);
@@ -271,6 +274,7 @@ export function render(container: HTMLElement): void {
     )),
     h('section', { class: 'block', attrs: { id: 'bibliotheque' } }, h('h2', { text: 'Mes modèles' }), h('div', { class: 'cards', attrs: { id: 'patterns' } }, h('p', { class: 'muted', text: 'Chargement…' }))),
     h('section', { class: 'block' }, h('h2', { text: 'Tricots en cours' }), h('div', { class: 'cards', attrs: { id: 'projects' } })),
+    accountBlock(),
   );
 
   void (async () => {

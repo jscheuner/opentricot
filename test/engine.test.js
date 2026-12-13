@@ -382,3 +382,76 @@ test('un modèle qui demande trop de rangs est tronqué, pas bloquant', () => {
   assert.equal(report.ok, false);
   assert.match(T.formatReport(report), /tronqué/);
 });
+
+test('synchronisation : le plus récent gagne', () => {
+  assert.equal(T.isNewer('2026-12-13T11:00:00.000Z', '2026-12-13T10:00:00.000Z'), true);
+  assert.equal(T.isNewer('2026-12-13T10:00:00.000Z', '2026-12-13T10:00:00.000Z'), false);
+  assert.equal(T.isNewer('2026-12-13T12:00:00+01:00', '2026-12-13T10:30:00.000Z'), true, 'fuseaux comparés en temps réel');
+  assert.equal(T.isNewer('2026-12-13T10:00:00.000Z', undefined), true);
+  assert.equal(T.isNewer(undefined, '2026-12-13T10:00:00.000Z'), false);
+});
+
+test('synchronisation : ce que l’appareil envoie', () => {
+  const records = [
+    { id: 'a', modified: '2026-12-13T09:00:00.000Z' },
+    { id: 'b', modified: '2026-12-13T11:00:00.000Z' },
+  ];
+  const dead = [{ kind: 'project', id: 'c', modified: '2026-12-13T12:00:00.000Z' }];
+  assert.deepEqual(T.outgoing(records, dead).map((r) => r.id), ['a', 'b', 'c'], 'sans date : tout');
+  assert.deepEqual(T.outgoing(records, dead, '2026-12-13T10:00:00.000Z'), [
+    { id: 'b', modified: '2026-12-13T11:00:00.000Z' },
+    { id: 'c', modified: '2026-12-13T12:00:00.000Z', deleted: true },
+  ]);
+});
+
+test('synchronisation : ce que l’appareil fait de ce qu’il reçoit', () => {
+  const local = new Map([
+    ['vieux', '2026-12-13T09:00:00.000Z'],
+    ['recent', '2026-12-13T12:00:00.000Z'],
+    ['supprime', '2026-12-13T10:00:00.000Z'],
+  ]);
+  const deleted = new Set(['supprime']);
+  const plan = T.incoming(local, deleted, [
+    { id: 'vieux', modified: '2026-12-13T10:00:00.000Z', data: 'v2' },
+    { id: 'recent', modified: '2026-12-13T11:00:00.000Z', data: 'ancien' },
+    { id: 'nouveau', modified: '2026-12-13T08:00:00.000Z', data: 'n' },
+    { id: 'supprime', modified: '2026-12-13T09:00:00.000Z', data: 'ressuscité ?' },
+    { id: 'parti', modified: '2026-12-13T08:00:00.000Z', deleted: true },
+  ]);
+  assert.deepEqual(plan.save.map((s) => s.id), ['vieux', 'nouveau'], 'plus récent ou inconnu : enregistré');
+  assert.deepEqual(plan.remove, []);
+  const removal = T.incoming(local, deleted, [{ id: 'vieux', modified: '2026-12-13T10:00:00.000Z', deleted: true }]);
+  assert.deepEqual(removal.remove, ['vieux'], 'suppression plus récente : appliquée');
+  const stale = T.incoming(local, deleted, [{ id: 'recent', modified: '2026-12-13T11:00:00.000Z', deleted: true }]);
+  assert.deepEqual(stale.remove, [], 'suppression plus ancienne qu’une modification locale : ignorée');
+});
+
+test('explications : le texte du rang découpé autour de la maille en cours', () => {
+  for (const model of [echarpe, pull]) {
+    for (const size of model.sizes.map((s) => s.id)) {
+      const expanded = T.expandPattern(model, size);
+      for (const row of expanded.parts.flatMap((p) => p.rows)) {
+        const body = T.rowBody(row);
+        for (const stitch of [undefined, 0, Math.floor(row.stitchCount / 2), row.stitchCount - 1]) {
+          const segments = T.rowSegments(row, stitch);
+          assert.equal(segments.map((s) => s.text).join(''), body, `${row.key} : même texte`);
+          if (stitch === undefined || row.stitchCount === 0) continue;
+          const current = segments.filter((s) => s.state === 'current');
+          assert.equal(current.length, 1, `${row.key}, maille ${stitch} : un seul morceau en cours`);
+        }
+      }
+    }
+  }
+});
+
+test('explications : morceaux faits, en cours, et répétition', () => {
+  const expanded = T.expandPattern(echarpe, echarpe.sizes[0].id);
+  const row = expanded.parts.flatMap((p) => p.rows).find((r) => r.sections.length > 1 && T.rowBody(r).includes('×'))
+    ?? expanded.parts.flatMap((p) => p.rows).find((r) => r.sections.length > 1);
+  const last = T.rowSegments(row, row.stitchCount - 1);
+  const firstText = last.find((s) => s.text.trim() && s.text !== ' ; ');
+  assert.equal(last.at(-1).state === 'current' || last.some((s) => s.state === 'current'), true);
+  assert.equal(firstText.state, 'done', 'au bout du rang, le début est fait');
+  const start = T.rowSegments(row, 0);
+  assert.equal(start.some((s) => s.state === 'done'), false, 'à la première maille, rien n’est fait');
+});

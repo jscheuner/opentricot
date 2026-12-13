@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="portal_breadcrumbs_tricot" name="Fil d'Ariane : modèles de tricot"
+              inherit_id="portal.portal_breadcrumbs" priority="40">
+        <xpath expr="//ol[hasclass('o_portal_submenu')]" position="inside">
+            <li t-if="page_name == 'tricot'" class="breadcrumb-item active">Mes modèles de tricot</li>
+        </xpath>
+    </template>
+
+    <template id="portal_my_tricot" name="Mes modèles de tricot">
+        <t t-call="portal.portal_layout">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h1 class="h3 mb-0">Mes modèles de tricot</h1>
+                <a t-att-href="app_url" class="btn btn-primary" target="_blank" rel="noopener">Ouvrir OpenTricot</a>
+            </div>
+            <p class="text-muted">
+                Ce que vous enregistrez dans l'application OpenTricot en étant connecté avec ce compte.
+                Pour modifier un modèle ou avancer un tricot, utilisez l'application : les changements
+                arrivent ici automatiquement.
+            </p>
+
+            <h2 class="h5 mt-4">Modèles</h2>
+            <p t-if="not patterns" class="alert alert-info">
+                Aucun modèle pour l'instant. Dans OpenTricot, connectez-vous en bas de l'accueil avec ce
+                compte : vos modèles seront synchronisés.
+            </p>
+            <t t-if="patterns" t-call="portal.portal_table">
+                <thead>
+                    <tr class="active">
+                        <th>Titre</th>
+                        <th class="d-none d-md-table-cell">Auteur</th>
+                        <th class="d-none d-md-table-cell">Licence</th>
+                        <th>Visibilité</th>
+                        <th class="d-none d-sm-table-cell">Modifié</th>
+                        <th class="text-end">Fichier</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr t-foreach="patterns" t-as="pattern">
+                        <td><span t-field="pattern.name"/></td>
+                        <td class="d-none d-md-table-cell"><span t-field="pattern.author"/></td>
+                        <td class="d-none d-md-table-cell"><span t-field="pattern.license"/></td>
+                        <td>
+                            <span t-if="pattern.visibility == 'private'" class="badge rounded-pill text-bg-light">Privé</span>
+                            <span t-elif="pattern.moderation_state == 'approved'" class="badge rounded-pill text-bg-success">Public</span>
+                            <span t-else="" class="badge rounded-pill text-bg-warning"><span t-field="pattern.visibility"/></span>
+                        </td>
+                        <td class="d-none d-sm-table-cell" t-out="stamp_label(pattern.client_modified)"/>
+                        <td class="text-end">
+                            <a t-if="pattern.file" t-attf-href="/my/tricot/modele/#{pattern.id}/telecharger"
+                               class="btn btn-sm btn-secondary">Télécharger .tricot</a>
+                        </td>
+                    </tr>
+                </tbody>
+            </t>
+
+            <h2 class="h5 mt-5">Tricots en cours</h2>
+            <p t-if="not projets" class="alert alert-info">Aucun tricot en cours.</p>
+            <t t-if="projets" t-call="portal.portal_table">
+                <thead>
+                    <tr class="active">
+                        <th>Tricot</th>
+                        <th class="d-none d-md-table-cell">Taille</th>
+                        <th>Où j'en suis</th>
+                        <th class="d-none d-sm-table-cell">Dernière maille</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr t-foreach="projets" t-as="projet">
+                        <td>
+                            <span t-field="projet.name"/>
+                            <span t-if="projet.finished" class="badge rounded-pill text-bg-success ms-1">Terminé</span>
+                        </td>
+                        <td class="d-none d-md-table-cell" t-out="size_label(projet)"/>
+                        <td t-out="position_label(projet)"/>
+                        <td class="d-none d-sm-table-cell" t-out="stamp_label(projet.client_modified)"/>
+                    </tr>
+                </tbody>
+            </t>
+        </t>
+    </template>
+</odoo>

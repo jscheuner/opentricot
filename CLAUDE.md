@@ -85,7 +85,7 @@ Maquette réalisée (canvas « Maquette mode suivi tricot », écran « Suivi ma
 - **Instruction de la maille en cours** en gros caractères sur fond sombre + la maille suivante (« Ensuite : … »).
 - **Contrôle visuel : 2 tours en dessous et 2 tours au-dessus** du tour en cours, colonnes alignées d'un tour à l'autre :
   - tours faits estompés, tour en cours sur bande jaune, maille en cours entourée ;
-  - fenêtre de 5 sections autour de la position (le tour entier est trop large pour un téléphone) ;
+  - tour entier dessiné, centré sur la maille en cours et défilant à l’horizontale (la fenêtre de 5 sections cachait le reste du tour) ; en paysage, deux colonnes : diagramme à gauche, commandes à droite ;
   - sections longues résumées en 5 carrés + compteur (« 12 / 20 ») ;
   - lecture dans le sens du tricot (de droite à gauche en rond).
 - **Mini-carte du tour** : barre segmentée, largeur proportionnelle au nombre de mailles de chaque section (fait / en cours / à faire).

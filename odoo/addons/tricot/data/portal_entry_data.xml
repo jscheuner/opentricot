@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Carte « Mes modèles de tricot » sur la page Mon compte (/my). -->
+    <record id="portal_entry_tricot" model="portal.entry">
+        <field name="name">Mes modèles de tricot</field>
+        <field name="description">Modèles et tricots en cours synchronisés depuis OpenTricot</field>
+        <field name="url">/my/tricot</field>
+        <field name="image" type="bytes" file="tricot/static/src/img/opentricot.svg"/>
+        <field name="placeholder_count">tricot_count</field>
+        <field name="sequence" eval="30"/>
+    </record>
+</odoo>

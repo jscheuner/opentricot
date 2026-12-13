@@ -4,7 +4,7 @@
  * (navigation privée, navigateur restreint).
  */
 
-import type { Pattern, PatternMeta, Project } from '../engine/index.js';
+import type { Pattern, PatternMeta, Project, SyncKind, Tombstone } from '../engine/index.js';
 
 const DB_NAME = 'opentricot';
 const DB_VERSION = 1;
@@ -117,21 +117,110 @@ async function remove(store: string, id: string): Promise<void> {
   });
 }
 
+/**
+ * Écoute des changements locaux (la synchronisation s'y abonne). Les écritures
+ * qui viennent du compte passent par les fonctions `*FromSync` et ne
+ * déclenchent rien : sinon chaque réception repartirait aussitôt.
+ */
+type ChangeListener = (kind: SyncKind) => void;
+const changeListeners = new Set<ChangeListener>();
+
+export function onLocalChange(listener: ChangeListener): () => void {
+  changeListeners.add(listener);
+  return () => changeListeners.delete(listener);
+}
+
+function changed(kind: SyncKind): void {
+  for (const listener of changeListeners) listener(kind);
+}
+
+// Traces des suppressions, pour les propager aux autres appareils une fois
+// connecté. Quelques octets par suppression ; effacées après envoi.
+const TOMBSTONES = 'opentricot:tombstones';
+
+export function listTombstones(): Tombstone[] {
+  try {
+    return JSON.parse(localStorage.getItem(TOMBSTONES) ?? '[]') as Tombstone[];
+  } catch {
+    return [];
+  }
+}
+
+function writeTombstones(list: Tombstone[]): void {
+  try {
+    localStorage.setItem(TOMBSTONES, JSON.stringify(list));
+  } catch {
+    /* ignoré : au pire, la suppression ne sera pas propagée */
+  }
+}
+
+function addTombstone(kind: SyncKind, id: string): void {
+  const list = listTombstones().filter((t) => !(t.kind === kind && t.id === id));
+  list.push({ kind, id, modified: new Date().toISOString() });
+  writeTombstones(list);
+}
+
+function dropTombstone(kind: SyncKind, id: string): void {
+  const list = listTombstones();
+  const kept = list.filter((t) => !(t.kind === kind && t.id === id));
+  if (kept.length !== list.length) writeTombstones(kept);
+}
+
+/** Oublie les traces bien reçues par le compte (une suppression refaite depuis reste en attente). */
+export function clearTombstones(sent: Tombstone[]): void {
+  const done = new Set(sent.map((t) => `${t.kind}:${t.id}:${t.modified}`));
+  writeTombstones(listTombstones().filter((t) => !done.has(`${t.kind}:${t.id}:${t.modified}`)));
+}
+
 export async function savePattern(entry: Omit<StoredPattern, 'updated'>): Promise<StoredPattern> {
   const stored: StoredPattern = { ...entry, updated: new Date().toISOString() };
   await put(PATTERNS, stored);
+  dropTombstone('pattern', stored.id);
+  changed('pattern');
   return stored;
 }
 
 export const listPatterns = (): Promise<StoredPattern[]> => getAll<StoredPattern>(PATTERNS);
 export const getPattern = (id: string): Promise<StoredPattern | undefined> => getOne<StoredPattern>(PATTERNS, id);
-export const deletePattern = (id: string): Promise<void> => remove(PATTERNS, id);
 
-export const saveProject = (project: Project): Promise<void> =>
-  put(PROJECTS, { ...project, modified: new Date().toISOString() });
+export async function deletePattern(id: string): Promise<void> {
+  await remove(PATTERNS, id);
+  addTombstone('pattern', id);
+  changed('pattern');
+}
+
+export async function saveProject(project: Project): Promise<void> {
+  // La date est aussi mise à jour sur l'objet en mémoire : c'est elle qui
+  // départage ce projet d'une version reçue d'un autre appareil.
+  project.modified = new Date().toISOString();
+  await put(PROJECTS, { ...project });
+  dropTombstone('project', project.id);
+  changed('project');
+}
+
 export const listProjects = (): Promise<Project[]> => getAll<Project>(PROJECTS);
 export const getProject = (id: string): Promise<Project | undefined> => getOne<Project>(PROJECTS, id);
-export const deleteProject = (id: string): Promise<void> => remove(PROJECTS, id);
+
+export async function deleteProject(id: string): Promise<void> {
+  await remove(PROJECTS, id);
+  addTombstone('project', id);
+  changed('project');
+}
+
+/** Enregistre tel quel ce qui vient du compte (dates conservées, sans écho). */
+export async function savePatternFromSync(stored: StoredPattern): Promise<void> {
+  await put(PATTERNS, stored);
+  dropTombstone('pattern', stored.id);
+}
+
+export async function saveProjectFromSync(project: Project): Promise<void> {
+  await put(PROJECTS, project);
+  dropTombstone('project', project.id);
+}
+
+export async function deleteFromSync(kind: SyncKind, id: string): Promise<void> {
+  await remove(kind === 'pattern' ? PATTERNS : PROJECTS, id);
+}
 
 /** Préférences légères (dernier modèle ouvert, taille choisie, pas du suivi). */
 export const prefs = {
@@ -145,6 +234,13 @@ export const prefs = {
   set(key: string, value: string): void {
     try {
       localStorage.setItem(`opentricot:pref:${key}`, value);
+    } catch {
+      /* ignoré */
+    }
+  },
+  remove(key: string): void {
+    try {
+      localStorage.removeItem(`opentricot:pref:${key}`);
     } catch {
       /* ignoré */
     }

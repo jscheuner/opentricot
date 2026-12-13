@@ -23,9 +23,16 @@ class TricotPattern(models.Model):
     _order = 'write_date desc'
 
     name = fields.Char('Titre', required=True, tracking=True)
+    active = fields.Boolean(
+        'Actif', default=True,
+        help="Un modèle supprimé depuis l'application est archivé : l'archive sert de trace "
+             "pour propager la suppression aux autres appareils.")
     pattern_uid = fields.Char(
         'Identifiant du modèle', index=True,
         help="Champ « id » de pattern.json, pour retrouver le même modèle d'un appareil à l'autre.")
+    client_modified = fields.Char(
+        'Modifié sur l\'appareil',
+        help="Date de modification ISO 8601 donnée par l'application (dernier enregistrement gagnant).")
     owner_id = fields.Many2one(
         'res.users', 'Propriétaire', required=True, index=True,
         default=lambda self: self.env.user, ondelete='cascade')
@@ -38,12 +45,15 @@ class TricotPattern(models.Model):
         [('none', 'Non soumis'), ('pending', 'En attente'), ('approved', 'Approuvé'), ('refused', 'Refusé')],
         'Modération', default='none', required=True, tracking=True)
     tag_ids = fields.Many2many('tricot.tag', string='Étiquettes')
-    file = fields.Binary('Fichier .tricot', attachment=True, required=True)
+    file = fields.Binary('Fichier .tricot', attachment=True)
     file_name = fields.Char('Nom du fichier')
     format_version = fields.Char('Version du format', help="schemaVersion de pattern.json (ex. 0.2.0).")
     image = fields.Image('Photo', max_width=1024, max_height=1024)
     projet_ids = fields.One2many('tricot.projet', 'pattern_id', 'Projets')
     projet_count = fields.Integer('Nombre de projets', compute='_compute_projet_count')
+
+    _owner_pattern_uid_uniq = models.Constraint(
+        'unique (owner_id, pattern_uid)', "Ce modèle est déjà enregistré pour cet utilisateur.")
 
     @api.depends('projet_ids')
     def _compute_projet_count(self):

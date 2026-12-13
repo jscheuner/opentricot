@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Origines autorisées à appeler /api/tricot/... avec la session (CORS),
+         séparées par des virgules. Modifiable ensuite dans Paramètres techniques.
+         L'inscription libre (auth_signup.invitation_scope = b2c) est déjà
+         la valeur par défaut d'auth_signup. -->
+    <function model="ir.config_parameter" name="set_str"
+              eval="('tricot.cors_origins', 'https://opentricot.org,http://localhost:8137,http://127.0.0.1:8137')"/>
+    <!-- Adresse de l'application, pour le bouton « Ouvrir OpenTricot » du portail. -->
+    <function model="ir.config_parameter" name="set_str" eval="('tricot.app_url', 'https://opentricot.org')"/>
+</odoo>

@@ -13,7 +13,8 @@ cp .env.exemple .env       # puis mettre de vrais mots de passe
 docker compose up -d       # Odoo 20 Community + PostgreSQL 17
 ```
 
-Odoo répond sur http://localhost:8069 (uniquement depuis la machine).
+Odoo répond sur http://localhost:8069 (uniquement depuis la machine) et sert
+la base `opentricot` (variable `ODOO_DB` dans `.env` pour en changer).
 
 Première fois : créer la base `opentricot` et installer le module.
 
@@ -50,5 +51,51 @@ XML sont relues directement.
   chacun gère ses modèles et ses projets ; les modèles publics approuvés sont
   lisibles par tous ; le groupe « OpenTricot : modération » voit tout.
 
-À venir : routes `/api/tricot/...` pour l'application (session utilisateur,
-jamais de clé API dans le JavaScript), CORS, comptes portail.
+## L'espace « Mon compte » : `/my/tricot`
+
+Chaque personne qui se connecte sur le site Odoo avec son compte de
+l'application (compte portail) trouve sur « Mon compte » la carte
+**« Mes modèles de tricot »** : ses modèles (avec le téléchargement du
+`.tricot`) et ses tricots en cours (« Empiècement raglan · tour 14,
+maille 53 »). Lecture seule : on modifie dans l'application. Le bouton
+« Ouvrir OpenTricot » mène à l'adresse du paramètre système `tricot.app_url`
+(https://opentricot.org par défaut ; http://localhost:8137 en local).
+
+## L'API de l'application : `/api/tricot/...`
+
+| Route | Rôle |
+|---|---|
+| `GET /api/tricot/session` | qui est connecté (`{"user": null}` sinon) |
+| `POST /api/tricot/signup` | créer un compte portail gratuit `{name, login, password}` et ouvrir la session |
+| `POST /api/tricot/login` | ouvrir la session `{login, password}` |
+| `POST /api/tricot/logout` | fermer la session |
+| `POST /api/tricot/sync` | envoyer les changements de l'appareil, recevoir ceux du compte |
+
+- **Session Odoo** (cookie HttpOnly) : aucune clé API ni mot de passe gardé
+  dans le navigateur.
+- **CORS** avec `credentials` pour les origines du paramètre système
+  `tricot.cors_origins` (par défaut https://opentricot.org et
+  http://localhost:8137). En production, l'application et l'API doivent être
+  sur le même domaine (`opentricot.org` et `api.opentricot.org`) pour que le
+  cookie de session soit envoyé.
+- Les requêtes qui modifient quelque chose doivent être en JSON et venir d'une
+  origine autorisée (protection CSRF).
+- **Synchronisation** : chaque modèle (fichier `.tricot` en base64) ou projet
+  (JSON) porte sa date `modified` ; le plus récent gagne. Une suppression est
+  une trace datée, gardée ici en archivant l'enregistrement, pour être
+  propagée aux autres appareils. La même règle est codée dans le moteur
+  (`src/engine/sync.ts`) et dans `models/tricot_sync.py`.
+
+## Tests
+
+```sh
+# Tests du module (base jetable « tricot_test »)
+docker compose exec odoo sh -c 'odoo -d tricot_test -i tricot --test-enable --test-tags /tricot \
+  --stop-after-init --http-port=8169 --db_host=db --db_user=odoo --db_password=$PASSWORD'
+docker compose exec db dropdb -U odoo tricot_test
+
+# Essai de bout en bout : deux « appareils » synchronisés (Odoo lancé, application sur :8137)
+npm run sync-smoke
+```
+
+Les tests du module tournent aussi sur GitHub Actions (`.github/workflows/odoo.yml`).

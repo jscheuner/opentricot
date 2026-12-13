@@ -12,20 +12,23 @@ import * as instructions from './views/instructions.js';
 import * as chart from './views/chart.js';
 import * as editor from './views/editor.js';
 import { openPrintView } from './print.js';
+import { onSyncChange, startSync, sync, syncNow } from './sync.js';
+import { icon, type IconName } from './icons.js';
 
 interface Route {
   id: string;
   label: string;
+  icon: IconName;
   render: (container: HTMLElement) => void;
   needsPattern: boolean;
 }
 
 const ROUTES: Route[] = [
-  { id: 'accueil', label: 'Accueil', render: home.render, needsPattern: false },
-  { id: 'suivi', label: 'Suivi', render: follow.render, needsPattern: true },
-  { id: 'explications', label: 'Explications', render: instructions.render, needsPattern: true },
-  { id: 'diagramme', label: 'Diagramme', render: chart.render, needsPattern: true },
-  { id: 'editeur', label: 'Éditeur', render: editor.render, needsPattern: true },
+  { id: 'accueil', label: 'Accueil', icon: 'home', render: home.render, needsPattern: false },
+  { id: 'suivi', label: 'Suivi', icon: 'follow', render: follow.render, needsPattern: true },
+  { id: 'explications', label: 'Explications', icon: 'text', render: instructions.render, needsPattern: true },
+  { id: 'diagramme', label: 'Diagramme', icon: 'grid', render: chart.render, needsPattern: true },
+  { id: 'editeur', label: 'Éditeur', icon: 'pencil', render: editor.render, needsPattern: true },
 ];
 
 function currentRoute(): Route {
@@ -38,17 +41,21 @@ function renderNav(): void {
   const route = currentRoute();
   nav.replaceChildren(
     ...ROUTES.map((item) =>
-      h('a', {
-        class: `nav-link${item.id === route.id ? ' nav-link--on' : ''}`,
-        text: item.label,
-        attrs: { href: `#/${item.id}`, 'aria-current': item.id === route.id ? 'page' : undefined },
-      }),
+      h(
+        'a',
+        {
+          class: `nav-link${item.id === route.id ? ' nav-link--on' : ''}${item.needsPattern && !state.stored ? ' nav-link--idle' : ''}`,
+          attrs: { href: `#/${item.id}`, 'aria-current': item.id === route.id ? 'page' : undefined },
+        },
+        icon(item.icon, 'nav-icon'),
+        h('span', { class: 'nav-label', text: item.label }),
+      ),
     ),
   );
 
   const bar = document.querySelector('#patternbar')!;
   if (!state.stored) {
-    bar.replaceChildren(themeButton());
+    bar.replaceChildren(syncButton(), themeButton());
     return;
   }
   const sizes = state.stored.pattern.sizes;
@@ -71,10 +78,62 @@ function renderNav(): void {
             ),
           ),
         )
-      : h('span', { class: 'bar-size', text: sizes[0]?.label ?? '' }),
-    h('button', { class: 'btn btn--ghost', text: '🖨 PDF', on: { click: () => openPrintView() } }),
+      : h('span', { class: 'bar-size bar-size--single', text: sizes[0]?.label ?? '' }),
+    h(
+      'button',
+      {
+        class: 'btn icon-btn',
+        title: 'Imprimer ou enregistrer en PDF',
+        attrs: { 'aria-label': 'Imprimer ou enregistrer en PDF' },
+        on: { click: () => openPrintView() },
+      },
+      icon('print'),
+      h('span', { class: 'icon-btn-label', text: 'PDF' }),
+    ),
+    syncButton(),
     themeButton(),
   );
+}
+
+/**
+ * Témoin de synchronisation (seulement avec un compte) : on voit d'un coup
+ * d'œil, pendant le suivi, que la dernière maille est bien partie.
+ * Le toucher synchronise tout de suite.
+ */
+function syncButton(): HTMLElement | string {
+  if (!sync.account) return '';
+  const button = h(
+    'button',
+    {
+      class: 'btn icon-btn sync-btn',
+      attrs: { id: 'sync-badge' },
+      on: { click: () => void syncNow() },
+    },
+    icon('cloud'),
+    h('span', { class: 'sync-dot', attrs: { 'aria-hidden': 'true' } }),
+  );
+  paintSync(button);
+  return button;
+}
+
+function paintSync(button: HTMLElement): void {
+  const time = sync.last
+    ? new Date(sync.last).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : '';
+  // Un symbole en plus de la couleur (daltonisme) : ✓ … ✕ !
+  const [mark, label] =
+    sync.status === 'syncing'
+      ? ['…', 'Synchronisation en cours…']
+      : sync.status === 'offline'
+        ? ['✕', 'Hors ligne : la progression partira au retour du réseau']
+        : sync.status === 'error'
+          ? ['!', sync.error ?? 'La synchronisation a échoué']
+          : ['✓', time ? `Synchronisé à ${time}` : 'Synchronisé'];
+  const dot = button.querySelector('.sync-dot');
+  if (dot) dot.textContent = mark;
+  button.dataset['status'] = sync.status;
+  button.title = `${label} (toucher pour synchroniser)`;
+  button.setAttribute('aria-label', label);
 }
 
 /** Thème clair par défaut ; le sombre se choisit ici et reste mémorisé. */
@@ -86,20 +145,23 @@ function applyTheme(theme: 'light' | 'dark'): void {
 
 function themeButton(): HTMLElement {
   const dark = document.documentElement.dataset['theme'] === 'dark';
-  return h('button', {
-    class: 'btn btn--ghost theme-btn',
-    text: dark ? '☀' : '☾',
-    title: dark ? 'Passer au thème clair' : 'Passer au thème sombre',
-    attrs: { 'aria-label': dark ? 'Passer au thème clair' : 'Passer au thème sombre' },
-    on: {
-      click: () => {
-        const next = dark ? 'light' : 'dark';
-        prefs.set('theme', next);
-        applyTheme(next);
-        renderNav();
+  return h(
+    'button',
+    {
+      class: 'btn icon-btn theme-btn',
+      title: dark ? 'Passer au thème clair' : 'Passer au thème sombre',
+      attrs: { 'aria-label': dark ? 'Passer au thème clair' : 'Passer au thème sombre' },
+      on: {
+        click: () => {
+          const next = dark ? 'light' : 'dark';
+          prefs.set('theme', next);
+          applyTheme(next);
+          renderNav();
+        },
       },
     },
-  });
+    icon(dark ? 'sun' : 'moon'),
+  );
 }
 
 function renderRoute(): void {
@@ -155,6 +217,14 @@ export async function start(): Promise<void> {
     toast('Impossible de rouvrir le dernier modèle.', 'error');
   }
   registerServiceWorker();
+  // Sans compte, ne fait rien : l'application reste entièrement locale.
+  startSync();
+  onSyncChange(() => {
+    const badge = document.querySelector<HTMLElement>('#sync-badge');
+    // Connexion ou déconnexion : le témoin apparaît ou disparaît.
+    if (!badge !== !sync.account) renderNav();
+    else if (badge) paintSync(badge);
+  });
 }
 
 void start();

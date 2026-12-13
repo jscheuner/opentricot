@@ -11,6 +11,9 @@ class TricotProjet(models.Model):
     _order = 'write_date desc'
 
     name = fields.Char('Nom', required=True)
+    active = fields.Boolean(
+        'Actif', default=True,
+        help="Un projet supprimé depuis l'application est archivé, pour propager la suppression.")
     project_uid = fields.Char(
         'Identifiant du projet', required=True, index=True,
         help="Champ « id » du projet local, pour la synchronisation entre appareils.")
@@ -23,8 +26,10 @@ class TricotProjet(models.Model):
     data = fields.Json(
         'Données du projet',
         help="Projet complet tel qu'enregistré par l'application : position, compteurs, notes.")
-    client_modified = fields.Datetime(
-        'Modifié sur l\'appareil', help="Date « modified » du projet, sert à résoudre les conflits.")
+    client_modified = fields.Char(
+        'Modifié sur l\'appareil',
+        help="Date « modified » du projet (ISO 8601), sert à résoudre les conflits : "
+             "le dernier enregistrement gagne.")
     finished = fields.Boolean('Terminé')
 
     _project_uid_uniq = models.Constraint(

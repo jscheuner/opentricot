@@ -4,6 +4,7 @@
  */
 
 import type { ExpandedPart, ExpandedPattern, ExpandedRow, ExpandedRun, ExpandedSection } from './expand.js';
+import { stitchAt } from './expand.js';
 import type { Gauge, StitchDef } from './types.js';
 
 /**
@@ -33,24 +34,36 @@ function runsSignature(runs: ExpandedRun[]): string {
  * Les séries d'une section, en texte. Un motif est cité par son nom et son
  * rang (« A.1, rang 3 ») plutôt que maille par maille : c'est ainsi que les
  * modèles publiés l'écrivent, et le détail est donné une fois avec le motif.
+ * Chaque morceau garde les séries qu'il décrit (pour surligner la maille en cours).
  */
-function runsText(runs: ExpandedRun[]): string[] {
-  const out: { text: string; motif?: string; times: number }[] = [];
+function runsItems(runs: ExpandedRun[]): { text: string; runs: ExpandedRun[] }[] {
+  const out: { text: string; motif?: string; times: number; runs: ExpandedRun[] }[] = [];
   let occurrence = -1;
   for (const run of runs) {
     if (run.motif) {
-      if (run.motif.occurrence === occurrence) continue;
+      if (run.motif.occurrence === occurrence) {
+        out[out.length - 1]!.runs.push(run);
+        continue;
+      }
       occurrence = run.motif.occurrence;
       const text = `${run.motif.name}, rang ${run.motif.row}`;
       const last = out[out.length - 1];
-      if (last && last.motif === text) last.times++;
-      else out.push({ text, motif: text, times: 1 });
+      if (last && last.motif === text) {
+        last.times++;
+        last.runs.push(run);
+      } else out.push({ text, motif: text, times: 1, runs: [run] });
       continue;
     }
     occurrence = -1;
-    out.push({ text: runText(run), times: 1 });
+    out.push({ text: runText(run), times: 1, runs: [run] });
   }
-  return out.map((o) => (o.times > 1 ? `${o.times} × ${o.text}` : o.text)).filter(Boolean);
+  return out
+    .map((o) => ({ text: o.times > 1 ? `${o.times} × ${o.text}` : o.text, runs: o.runs }))
+    .filter((o) => o.text);
+}
+
+function runsText(runs: ExpandedRun[]): string[] {
+  return runsItems(runs).map((o) => o.text);
 }
 
 export function sectionText(section: ExpandedSection, withName = true): string {
@@ -68,8 +81,8 @@ export function motifText(motif: ExpandedPart): string[] {
 }
 
 /** Regroupe les sections identiques qui se suivent (« Motif ×6 »). */
-function groupSections(sections: ExpandedSection[]): { section: ExpandedSection; times: number }[] {
-  const out: { section: ExpandedSection; times: number }[] = [];
+function groupSections(sections: ExpandedSection[]): { section: ExpandedSection; times: number; members: ExpandedSection[] }[] {
+  const out: { section: ExpandedSection; times: number; members: ExpandedSection[] }[] = [];
   for (const section of sections) {
     const last = out[out.length - 1];
     if (
@@ -78,8 +91,9 @@ function groupSections(sections: ExpandedSection[]): { section: ExpandedSection;
       runsSignature(last.section.runs) === runsSignature(section.runs)
     ) {
       last.times++;
+      last.members.push(section);
     } else {
-      out.push({ section, times: 1 });
+      out.push({ section, times: 1, members: [section] });
     }
   }
   return out;
@@ -87,15 +101,58 @@ function groupSections(sections: ExpandedSection[]): { section: ExpandedSection;
 
 /** Corps de l'instruction d'un rang, sans son étiquette. */
 export function rowBody(row: ExpandedRow): string {
+  return rowSegments(row).map((segment) => segment.text).join('');
+}
+
+/** Un morceau du texte d'un rang, situé par rapport à la maille en cours. */
+export interface TextSegment {
+  text: string;
+  /** `done` : déjà tricoté ; `current` : contient la maille en cours. */
+  state?: 'done' | 'current';
+  /** Dans une répétition « [ … ] ×n » : laquelle est en cours (1 à n). */
+  repeat?: { index: number; times: number };
+}
+
+/**
+ * Le texte d'un rang découpé en morceaux (séries, motifs, séparateurs), pour
+ * mettre en évidence celui de la maille `stitch` (0 = première maille du rang).
+ * Mis bout à bout, les morceaux redonnent exactement `rowBody(row)`.
+ */
+export function rowSegments(row: ExpandedRow, stitch?: number): TextSegment[] {
   // Avec une seule section, son nom ferait doublon avec l'étiquette du rang.
   const named = row.sections.length > 1 && row.sections.some((s) => s.name);
-  return groupSections(row.sections)
-    .map(({ section, times }) => {
-      const text = sectionText(section, named);
-      return times > 1 ? `[${text}] ×${times}` : text;
-    })
-    .filter(Boolean)
-    .join(' ; ');
+  const here = stitch === undefined ? undefined : stitchAt(row, stitch);
+  const out: TextSegment[] = [];
+
+  for (const group of groupSections(row.sections)) {
+    const items = runsItems(group.section.runs);
+    const prefix = named && group.section.name ? `${group.section.name} : ` : '';
+    if (!items.length && !prefix) continue;
+
+    const last = group.members[group.members.length - 1]!;
+    const ended = stitch !== undefined && last.firstIndex + last.stitchCount <= stitch;
+    const memberIndex = here ? group.members.indexOf(here.section) : -1;
+    // La série en cours, retrouvée dans le texte de la première occurrence du groupe.
+    const runIndex = memberIndex >= 0 ? here!.section.runs.indexOf(here!.run) : -1;
+    const currentItem = runIndex >= 0 ? items.findIndex((item) => item.runs.includes(group.section.runs[runIndex]!)) : -1;
+    const repeat = group.times > 1 && memberIndex >= 0 ? { index: memberIndex + 1, times: group.times } : undefined;
+    const groupState = ended ? ('done' as const) : undefined;
+
+    if (out.length) out.push({ text: ' ; ', ...(groupState ? { state: groupState } : {}) });
+    const plain = (text: string): TextSegment => ({ text, ...(groupState ? { state: groupState } : {}) });
+    if (group.times > 1) out.push(plain('['));
+    if (prefix) out.push(plain(prefix));
+    items.forEach((item, index) => {
+      if (index > 0) out.push(plain(', '));
+      let state: TextSegment['state'] = groupState;
+      if (index === currentItem) state = 'current';
+      // Avant la maille en cours, dans la même section non répétée : déjà fait.
+      else if (currentItem >= 0 && index < currentItem && group.times === 1) state = 'done';
+      out.push({ text: item.text, ...(state ? { state } : {}), ...(index === currentItem && repeat ? { repeat } : {}) });
+    });
+    if (group.times > 1) out.push(plain(`] ×${group.times}`));
+  }
+  return out;
 }
 
 export interface TextOptions {

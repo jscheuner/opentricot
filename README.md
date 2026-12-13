@@ -39,9 +39,13 @@ un format ouvert.
   légende, via l'impression du navigateur. Aucune bibliothèque PDF.
 - **PWA** : installable, fonctionne hors ligne, stockage local (IndexedDB) ;
   la progression est enregistrée **à part** du modèle.
+- **Compte facultatif** : synchronisation des modèles et des tricots entre
+  appareils (commencer sur la tablette, continuer sur le téléphone) via le
+  module Odoo `tricot` (dossier [`odoo/`](odoo/README.md)). Sans compte, rien
+  ne change.
 
-Pas encore fait : bibliothèque en ligne, module Odoo, synchronisation entre
-appareils, serveur MCP pour l'IA, export Knitout, import de PDF existants,
+Pas encore fait : bibliothèque en ligne, mise en ligne du serveur Odoo
+(`api.opentricot.org`), serveur MCP pour l'IA, export Knitout, import de PDF existants,
 commande vocale, i18n (l'interface est en français).
 
 ## Démarrer
@@ -69,12 +73,13 @@ par exemple https://opentricot.org/schema/pattern-0.2.0.json.
 
 ```
 spec/          spécification du format .tricot et schémas JSON (CC BY)
-src/engine/    le moteur : types, validation, déroulement, texte, diagramme, ZIP
+src/engine/    le moteur : types, validation, déroulement, texte, diagramme, ZIP, règles de synchronisation
 src/app/       l'interface : accueil, suivi, explications, diagramme, éditeur
 www/           le site statique (HTML, CSS, service worker, icônes)
 examples/      modèles d'exemple, utilisés aussi par les tests
 test/          tests du moteur (node:test)
-tools/         serveur de développement, copie des ressources, test de fumée
+tools/         serveur de développement, copie des ressources, tests de fumée
+odoo/          backend optionnel : Odoo 20 (Docker) et module tricot (AGPL-3)
 ```
 
 Règle de travail : **toute fonctionnalité passe d'abord par le schéma `.tricot`
@@ -103,7 +108,7 @@ le format, ils ne reproduisent aucun modèle publié par un tiers.
 1. ~~Schéma JSON `.tricot` + moteur~~ ✅
 2. ~~Éditeur, mode suivi téléphone, export PDF, hors ligne~~ ✅ (première version)
 3. Publication de la spécification et du dépôt
-4. Module Odoo `tricot` : comptes portail, sauvegarde et synchronisation
+4. Module Odoo `tricot` : comptes portail, sauvegarde et synchronisation ✅ (en local, mise en ligne à faire)
 5. Bibliothèque gratuite avec modération
 6. IA / MCP, puis export Knitout
 7. Abonnements, puis vente par les créateurs
