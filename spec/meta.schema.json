@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opentricot.org/schema/meta-0.1.0.json",
+  "title": "Métadonnées d'un modèle .tricot (meta.json)",
+  "description": "Tout ce qui n'est pas la mécanique du tricot : auteur, licence, fournitures, mesures.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string" },
+    "author": { "type": "string" },
+    "license": {
+      "type": "string",
+      "description": "Identifiant SPDX ou Creative Commons (CC-BY-4.0, CC-BY-SA-4.0, CC-BY-NC-4.0…). Imprimé sur le PDF."
+    },
+    "description": { "type": "string" },
+    "language": { "type": "string", "description": "Code BCP 47 (fr, en…)." },
+    "created": { "type": "string" },
+    "modified": { "type": "string" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "yarn": { "type": "string" },
+    "needles": { "type": "string" },
+    "notions": { "type": "string" },
+    "measurements": {
+      "description": "Mesures finies par taille, en centimètres : { \"poitrine\": { \"xxl\": 132 } }.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "type": "number" }
+      }
+    },
+    "images": { "type": "array", "items": { "type": "string" } },
+    "source": { "type": "string" }
+  }
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>OpenTricot — tricot libre</title>
+    <meta
+      name="description"
+      content="Créer des modèles de tricot, les suivre maille par maille depuis un téléphone, exporter en PDF. Logiciel libre, hors ligne, sans compte."
+    />
+    <meta name="theme-color" content="#2e3036" />
+    <script>
+      // Thème choisi avant le premier affichage (pas d'éclair blanc ou noir).
+      try {
+        if (localStorage.getItem('opentricot:pref:theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+      } catch (e) {}
+    </script>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icone.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icone-192.png" />
+    <link rel="preload" href="fonts/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-view="accueil">
+    <a class="skip" href="#view">Aller au contenu</a>
+    <header class="topbar">
+      <a class="brand" href="#/accueil">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>OpenTricot</span>
+      </a>
+      <div id="patternbar" class="patternbar"></div>
+    </header>
+    <nav id="nav" class="nav" aria-label="Navigation principale"></nav>
+    <main id="view" class="view" tabindex="-1"></main>
+    <noscript>
+      <p class="empty">OpenTricot a besoin de JavaScript : tout le tricot est calculé dans votre navigateur.</p>
+    </noscript>
+    <script type="module" src="js/app/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="OpenTricot">
+  <rect width="64" height="64" rx="12" fill="#2e3036" />
+  <g fill="none" stroke="#e3a21a" stroke-width="4" stroke-linecap="round">
+    <path d="M14 44c0-10 4-16 9-16s9 6 9 16" />
+    <path d="M32 44c0-10 4-16 9-16s9 6 9 16" />
+    <path d="M14 28c0-10 4-16 9-16s9 6 9 16" />
+    <path d="M32 28c0-10 4-16 9-16s9 6 9 16" />
+  </g>
+</svg>

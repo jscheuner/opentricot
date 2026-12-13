@@ -1,0 +1,21 @@
+{
+  "name": "opentricot",
+  "version": "0.1.0",
+  "description": "Logiciel de tricot libre : éditeur, mode suivi maille par maille et format ouvert .tricot",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node tools/assets.js",
+    "watch": "tsc -p tsconfig.json --watch",
+    "test": "npm run build && node --test test/",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "serve": "node tools/serve.js",
+    "dev": "npm run build && npm run serve",
+    "smoke": "npm run build && node tools/smoke.js"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "typescript": "7.0.2"
+  }
+}

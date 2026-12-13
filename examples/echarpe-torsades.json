@@ -1,0 +1,152 @@
+{
+  "format": "tricot",
+  "schemaVersion": "0.1.0",
+  "id": "echarpe-torsades-demo",
+  "title": "Écharpe aux torsades",
+  "sizes": [{ "id": "unique", "label": "Taille unique" }],
+  "gauge": { "stitches": 20, "rows": 26, "over": 10, "pattern": "jersey" },
+  "variables": { "motifs": 12 },
+  "stitches": [
+    {
+      "id": "c4f",
+      "label": "torsade sur 4 mailles croisée à gauche",
+      "abbr": "T4G",
+      "symbol": "T4G",
+      "consumes": 4,
+      "produces": 4,
+      "width": 4,
+      "category": "cable",
+      "description": "Glisser 2 m sur l'aiguille à torsades devant l'ouvrage, tricoter 2 m end., puis tricoter à l'endroit les 2 m en attente"
+    }
+  ],
+  "parts": [
+    {
+      "id": "montage",
+      "name": "Montage",
+      "construction": "flat",
+      "startStitches": 0,
+      "note": "Monter 32 mailles souplement.",
+      "rows": [
+        {
+          "id": "co",
+          "label": "Montage",
+          "note": "32 mailles : 3 m de lisière, 4 torsades séparées par 2 m envers, 3 m de lisière.",
+          "sections": [{ "name": "Montage", "runs": [{ "stitch": "co", "count": 32 }] }]
+        }
+      ]
+    },
+    {
+      "id": "corps",
+      "name": "Corps",
+      "construction": "flat",
+      "firstSide": "rs",
+      "note": "Le motif se répète sur 8 rangs : la torsade est croisée au rang 1.",
+      "rows": [
+        {
+          "id": "motif",
+          "label": "Motif de torsades",
+          "repeat": { "expr": "motifs" },
+          "rows": [
+            {
+              "id": "r1",
+              "side": "rs",
+              "note": "Rang de torsade",
+              "sections": [
+                { "name": "Lisière", "runs": [{ "stitch": "k", "count": 3 }] },
+                {
+                  "name": "Torsade",
+                  "repeat": 4,
+                  "runs": [
+                    { "stitch": "p", "count": 2 },
+                    { "stitch": "c4f", "count": 1 }
+                  ]
+                },
+                {
+                  "name": "Lisière",
+                  "runs": [
+                    { "stitch": "p", "count": 2 },
+                    { "stitch": "k", "count": 3 }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "side": "ws",
+              "sections": [
+                { "name": "Lisière", "runs": [{ "stitch": "k", "count": 3 }] },
+                {
+                  "name": "Torsade",
+                  "repeat": 4,
+                  "runs": [
+                    { "stitch": "k", "count": 2 },
+                    { "stitch": "p", "count": 4 }
+                  ]
+                },
+                { "name": "Lisière", "runs": [{ "stitch": "k", "count": 5 }] }
+              ]
+            },
+            {
+              "id": "r3a8",
+              "label": "Rangs sans torsade",
+              "repeat": 3,
+              "rows": [
+                {
+                  "id": "r-end",
+                  "side": "rs",
+                  "sections": [
+                    { "name": "Lisière", "runs": [{ "stitch": "k", "count": 3 }] },
+                    {
+                      "name": "Torsade",
+                      "repeat": 4,
+                      "runs": [
+                        { "stitch": "p", "count": 2 },
+                        { "stitch": "k", "count": 4 }
+                      ]
+                    },
+                    {
+                      "name": "Lisière",
+                      "runs": [
+                        { "stitch": "p", "count": 2 },
+                        { "stitch": "k", "count": 3 }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "r-env",
+                  "side": "ws",
+                  "sections": [
+                    { "name": "Lisière", "runs": [{ "stitch": "k", "count": 3 }] },
+                    {
+                      "name": "Torsade",
+                      "repeat": 4,
+                      "runs": [
+                        { "stitch": "k", "count": 2 },
+                        { "stitch": "p", "count": 4 }
+                      ]
+                    },
+                    { "name": "Lisière", "runs": [{ "stitch": "k", "count": 5 }] }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rabattage",
+      "name": "Rabattage",
+      "construction": "flat",
+      "rows": [
+        {
+          "id": "bo",
+          "label": "Rabattage",
+          "note": "Rabattre souplement, en suivant le point du rang (endroit sur endroit, envers sur envers).",
+          "sections": [{ "name": "Rabattage", "runs": [{ "stitch": "bo", "count": 32 }] }]
+        }
+      ]
+    }
+  ]
+}

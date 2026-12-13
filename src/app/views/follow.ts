@@ -1,0 +1,433 @@
+/**
+ * Mode suivi — pensé d'abord pour le téléphone, utilisable d'une main.
+ *
+ * Décisions de conception appliquées ici :
+ *  - position « Tour 38 · Maille 53 / 170 » et nom de la section en cours ;
+ *  - instruction en gros caractères + la maille suivante ;
+ *  - contrôle visuel sur 2 rangs en dessous et 2 au-dessus, colonnes alignées ;
+ *  - fenêtre de 5 sections, séries longues résumées en 5 carrés + compteur ;
+ *  - mini-carte du tour proportionnelle au nombre de mailles ;
+ *  - deux boutons seulement, −1 et +1, qui suivent le sélecteur de pas.
+ */
+
+import {
+  dueCounters,
+  groupRows,
+  move,
+  positionInfo,
+  rowWindow,
+  columnPad,
+  compactRowSlots,
+  type CompactSlot,
+  type ExpandedRow,
+  randomId,
+  type Step,
+} from '../../engine/index.js';
+import { getShow, slotContent } from '../chart-cells.js';
+import { clear, h, toast } from '../dom.js';
+import { setPosition, setStep, state, touchProject } from '../state.js';
+
+const WINDOW_SECTIONS = 5;
+
+let wakeLock: WakeLockSentinel | undefined;
+let keysBound = false;
+
+/** Écran maintenu allumé pendant le tricot. */
+async function toggleWakeLock(): Promise<boolean> {
+  if (wakeLock) {
+    await wakeLock.release().catch(() => undefined);
+    wakeLock = undefined;
+    return false;
+  }
+  try {
+    wakeLock = await navigator.wakeLock?.request('screen');
+    return !!wakeLock;
+  } catch {
+    toast('Cet appareil ne permet pas de garder l’écran allumé.', 'error');
+    return false;
+  }
+}
+
+export function releaseWakeLock(): void {
+  void wakeLock?.release().catch(() => undefined);
+  wakeLock = undefined;
+}
+
+function step(delta: number): void {
+  const { expanded, project } = state;
+  if (!expanded || !project) return;
+  setPosition(move(expanded, project.position, state.step, delta));
+}
+
+/** Télécommandes Bluetooth et pédales se présentent comme un clavier. */
+function bindKeys(): void {
+  if (keysBound) return;
+  keysBound = true;
+  document.addEventListener('keydown', (event) => {
+    if (!location.hash.startsWith('#/suivi')) return;
+    const target = event.target as HTMLElement | null;
+    if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+    if ([' ', 'ArrowRight', 'ArrowDown', 'PageDown', 'Enter'].includes(event.key)) {
+      event.preventDefault();
+      step(1);
+    } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(event.key)) {
+      event.preventDefault();
+      step(-1);
+    }
+  });
+}
+
+/** La section (de gauche à droite) qui contient la maille `cursor`. */
+function slotOf(slots: CompactSlot[], cursor: number): number {
+  const index = slots.findIndex((slot) =>
+    slot.items.some((it) => (it.kind === 'stitch' ? it.index === cursor : cursor >= it.first && cursor <= it.last)),
+  );
+  return Math.max(0, index);
+}
+
+/**
+ * Contrôle visuel : 2 rangs en dessous, 2 au-dessus, dessinés comme le
+ * diagramme (carrés colorés numérotés, séries résumées en 5 carrés), sur une
+ * fenêtre de 5 sections autour de la maille en cours, colonnes alignées.
+ */
+function grid(rows: ExpandedRow[], current: ExpandedRow, cursor: number): HTMLElement {
+  const show = getShow();
+  const yarnColors = Object.fromEntries((state.expanded!.pattern.yarns ?? []).map((y) => [y.id, y.color ?? '']));
+  const built = rows.map((row) => ({ row, slots: compactRowSlots(row) }));
+  const cur = built.find((b) => b.row === current)!;
+  const count = cur.slots.length;
+  const span = Math.min(WINDOW_SECTIONS, count);
+  const here = slotOf(cur.slots, cursor);
+  const first = Math.max(0, Math.min(here - Math.floor(span / 2), count - span));
+  const aligned = (slots: CompactSlot[]): boolean => slots.length === count;
+  const total = (slots: CompactSlot[]): number => slots.reduce((n, sl) => n + sl.units, 0);
+
+  // Même largeur partout et rang entier visible : mailles à leur place réelle (à plat).
+  const physical =
+    span === count && count > 1 && built.every((b) => aligned(b.slots) && total(b.slots) === total(cur.slots));
+  const units = Array.from({ length: span }, (_, i) =>
+    Math.max(...built.filter((b) => aligned(b.slots)).map((b) => b.slots[first + i]!.units)),
+  );
+  const width = units.reduce((n, u) => n + u, 0);
+  const style = `--total:${width};--cols:${physical ? 0 : span - 1}`;
+  const index = built.indexOf(cur);
+
+  const lines: HTMLElement[] = [];
+  if (count > 1) {
+    lines.push(
+      h(
+        'div',
+        { class: 'row row--head' },
+        h('div', { class: 'lab fs-lab' }),
+        h(
+          'div',
+          { class: 'cells-row', style },
+          cur.slots.slice(first, first + span).map((slot, i) =>
+            h('div', {
+              class: `slot hd${first + i === here ? ' hd--cur' : ''}`,
+              style: `--n:${physical ? slot.units : units[i]}`,
+              text: slot.name ? `${slot.name}${slot.repeats > 1 ? ` ×${slot.repeats}` : ''}` : '',
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Le rang le plus récent en haut, comme sur le diagramme.
+  for (let k = built.length - 1; k >= 0; k--) {
+    const { row, slots } = built[k]!;
+    const isCurrent = row === current;
+    const fits = aligned(slots);
+    const shown = fits ? slots.slice(first, first + span) : slots.slice(0, WINDOW_SECTIONS);
+    const rtl = row.side === 'rs';
+    const nodes = shown.map((slot, i) => {
+      const columns = fits && !physical;
+      return h(
+        'div',
+        {
+          class: `slot${columns ? '' : ' slot--all'}`,
+          ...(columns ? { style: `--n:${units[i]};--pad:${columnPad(first + i, count, units[i]!, slot.units)}` } : {}),
+          title: slot.name ?? '',
+        },
+        slotContent(slot, { ...(isCurrent ? { cursor } : {}), show, rtl, yarnColors }),
+      );
+    });
+    const word = row.construction === 'round' ? 'Tour' : 'Rang';
+    const otherPart = row.partId !== current.partId;
+    lines.push(
+      h(
+        'div',
+        { class: `row${k < index ? ' row--done' : ''}${isCurrent ? ' row--cur' : ''}` },
+        h(
+          'div',
+          { class: 'lab fs-lab', title: `${row.partName} · ${row.label}` },
+          h('b', { text: `${word} ${row.number}` }),
+          h('span', { text: otherPart ? row.partName : `${row.liveAfter} m ${rtl ? '←' : '→'}` }),
+        ),
+        h('div', { class: `cells-row${fits ? '' : ' cells-row--all'}`, style }, nodes),
+      ),
+    );
+  }
+
+  return h('div', { class: `fs-chart parts chart${physical ? ' chart--physical' : ''}` }, lines);
+}
+
+/** Mini-carte du tour : largeur proportionnelle au nombre de mailles. */
+function minimap(row: ExpandedRow, cursor: number): HTMLElement {
+  const node = h('div', { class: 'fs-map', attrs: { role: 'img', 'aria-label': 'Avancement du tour' } });
+  for (const section of row.sections) {
+    const done = cursor >= section.firstIndex + section.stitchCount;
+    const inside = !done && cursor >= section.firstIndex;
+    const fill = inside ? ((cursor - section.firstIndex) / section.stitchCount) * 100 : done ? 100 : 0;
+    node.appendChild(
+      h(
+        'div',
+        {
+          class: `fs-seg${inside ? ' fs-seg--current' : ''}`,
+          style: `flex-grow:${section.stitchCount}`,
+          title: `${section.name ?? 'Section'} · ${section.stitchCount} m`,
+        },
+        h('div', { class: 'fs-seg-fill', style: `width:${fill}%` }),
+      ),
+    );
+  }
+  return node;
+}
+
+function counters(row: ExpandedRow): HTMLElement {
+  const project = state.project!;
+  const due = new Set(dueCounters(project, row).map((c) => c.id));
+  const node = h('div', { class: 'fs-counters' });
+
+  for (const counter of project.counters) {
+    const value = h('b', { text: String(counter.value) });
+    node.appendChild(
+      h(
+        'div',
+        { class: `chip${due.has(counter.id) ? ' chip--due' : ''}`, title: counter.every ? `Rappel tous les ${counter.every} rangs` : '' },
+        h('span', { text: counter.label }),
+        h('button', {
+          class: 'chip-btn',
+          text: '−',
+          attrs: { 'aria-label': `Diminuer ${counter.label}` },
+          on: {
+            click: () => {
+              counter.value--;
+              value.textContent = String(counter.value);
+              touchProject();
+            },
+          },
+        }),
+        value,
+        h('button', {
+          class: 'chip-btn',
+          text: '+',
+          attrs: { 'aria-label': `Augmenter ${counter.label}` },
+          on: {
+            click: () => {
+              counter.value++;
+              value.textContent = String(counter.value);
+              touchProject();
+            },
+          },
+        }),
+      ),
+    );
+  }
+
+  node.appendChild(
+    h('button', {
+      class: 'chip chip--add',
+      text: '+ compteur',
+      on: {
+        click: () => {
+          const label = prompt('Nom du compteur (ex. « Diminutions ») :');
+          if (!label) return;
+          const every = Number(prompt('Rappel tous les combien de rangs ? (0 = aucun rappel)', '0') ?? 0);
+          project.counters.push({
+            id: randomId(),
+            label,
+            value: 0,
+            ...(every > 0 ? { every, fromRow: row.number } : {}),
+          });
+          touchProject();
+          render(document.querySelector('#view')!);
+        },
+      },
+    }),
+  );
+  return node;
+}
+
+export function render(container: HTMLElement): void {
+  bindKeys();
+  clear(container);
+  const { expanded, project } = state;
+
+  if (!expanded || !project) {
+    container.appendChild(
+      h('div', { class: 'empty' }, h('p', { text: 'Ouvrez un modèle pour commencer à tricoter.' })),
+    );
+    return;
+  }
+
+  const info = positionInfo(expanded, project.position);
+  if (!info) {
+    container.appendChild(h('div', { class: 'empty' }, h('p', { text: 'Position inconnue dans ce modèle.' })));
+    return;
+  }
+
+  const row = info.row;
+  const cursor = project.position.stitch;
+  const part = expanded.parts.find((p) => p.id === row.partId)!;
+  const ranges = groupRows(part.rows);
+  const range = ranges.find((r) => r.from <= row.number && row.number <= r.to);
+  const rows = rowWindow(expanded, project.position, 2, 2);
+  const notes = project.notes.filter((n) => n.partId === row.partId && n.row === row.number);
+
+  // --- en-tête : où suis-je ? ---------------------------------------------
+  container.appendChild(
+    h(
+      'header',
+      { class: 'fs-head' },
+      h(
+        'div',
+        { class: 'fs-head-top' },
+        h('span', { class: 'fs-part', text: part.name }),
+        h('button', {
+          class: 'btn btn--ghost',
+          text: wakeLock ? '☀ écran allumé' : '☾ écran',
+          attrs: { 'aria-pressed': wakeLock ? 'true' : 'false' },
+          on: {
+            click: (event) => {
+              void toggleWakeLock().then((on) => {
+                const button = event.currentTarget as HTMLButtonElement;
+                button.textContent = on ? '☀ écran allumé' : '☾ écran';
+                button.setAttribute('aria-pressed', on ? 'true' : 'false');
+              });
+            },
+          },
+        }),
+      ),
+      info.finished
+        ? h('h2', { class: 'fs-pos', text: 'Ouvrage terminé' })
+        : h('h2', { class: 'fs-pos' }, `${row.label} · `, h('b', { text: `Maille ${cursor + 1} / ${row.stitchCount}` })),
+      h('div', {
+        class: 'fs-sub',
+        text: [
+          info.section?.name &&
+            `${info.section.name} · maille ${cursor - info.section.firstIndex + 1} sur ${info.section.stitchCount}`,
+          range && range.times > 1 && `${range.times} rangs identiques (nº ${row.number - range.from + 1})`,
+          `${row.liveAfter} m après ce rang`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      }),
+    ),
+  );
+
+  // --- contrôle visuel (zone défilante) -----------------------------------
+  const scroll = h('div', { class: 'fs-scroll' });
+  scroll.appendChild(grid(rows, row, cursor));
+  if (row.note) scroll.appendChild(h('p', { class: 'fs-note', text: row.note }));
+  for (const note of notes) {
+    scroll.appendChild(h('p', { class: 'fs-note fs-note--mine', text: `✎ ${note.text}` }));
+  }
+  scroll.appendChild(counters(row));
+  container.appendChild(scroll);
+
+  // --- bas d'écran : toujours visible, à portée du pouce ------------------
+  const bottom = h('div', { class: 'fs-bottom' });
+  bottom.appendChild(minimap(row, cursor));
+  bottom.appendChild(
+    h(
+      'div',
+      { class: 'fs-now' },
+      h('p', { class: 'fs-instruction', text: info.instruction }),
+      info.next ? h('p', { class: 'fs-next', text: `Ensuite : ${info.next}` }) : null,
+    ),
+  );
+
+  // --- commandes ----------------------------------------------------------
+  const steps: { id: Step; label: string }[] = [
+    { id: 'stitch', label: 'Maille' },
+    { id: 'group', label: 'Groupe' },
+    { id: 'row', label: part.construction === 'round' ? 'Tour' : 'Rang' },
+  ];
+
+  bottom.appendChild(
+    h(
+      'div',
+      { class: 'fs-controls' },
+      h(
+        'div',
+        { class: 'fs-steps', attrs: { role: 'group', 'aria-label': 'Pas de déplacement' } },
+        steps.map((item) =>
+          h('button', {
+            class: `fs-step${state.step === item.id ? ' fs-step--on' : ''}`,
+            text: item.label,
+            attrs: { 'aria-pressed': state.step === item.id ? 'true' : 'false' },
+            on: { click: () => setStep(item.id) },
+          }),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'fs-buttons' },
+        h('button', {
+          class: 'fs-minus',
+          text: '−1',
+          attrs: { 'aria-label': 'Reculer' },
+          on: { click: () => step(-1) },
+        }),
+        h('button', {
+          class: 'fs-plus',
+          text: '+1',
+          attrs: { 'aria-label': 'Avancer' },
+          on: { click: () => step(1) },
+        }),
+      ),
+      h(
+        'div',
+        { class: 'fs-extra' },
+        h('button', {
+          class: 'btn btn--ghost',
+          text: '✎ Note sur ce rang',
+          on: {
+            click: () => {
+              const text = prompt(`Note pour ${row.label} :`);
+              if (!text) return;
+              project.notes.push({
+                id: randomId(),
+                partId: row.partId,
+                row: row.number,
+                text,
+                created: new Date().toISOString(),
+              });
+              touchProject();
+              render(container);
+            },
+          },
+        }),
+        h('button', {
+          class: 'btn btn--ghost',
+          text: 'Voir sur le diagramme',
+          on: { click: () => (location.hash = '#/diagramme') },
+        }),
+        h('span', { class: 'fs-progress', text: `${Math.round(info.progress * 100)} %` }),
+      ),
+    ),
+  );
+  container.appendChild(bottom);
+
+  // La maille en cours au milieu de la carte, même sur un rang très large.
+  requestAnimationFrame(() => {
+    const chart = container.querySelector<HTMLElement>('.fs-chart');
+    const cur = chart?.querySelector<HTMLElement>('.row--cur .c.cur');
+    if (!chart || !cur) return;
+    const c = cur.getBoundingClientRect();
+    const box = chart.getBoundingClientRect();
+    chart.scrollLeft += c.left - box.left - box.width / 2 + 35;
+  });
+}

@@ -1,0 +1,661 @@
+/**
+ * Éditeur de modèle.
+ *
+ * Confortable sur ordinateur et tablette ; sur téléphone, il sert surtout
+ * aux petites corrections. Toute modification repasse par le moteur : les
+ * comptes de mailles sont revérifiés à chaque changement.
+ */
+
+import {
+  formatReport,
+  isRowLoop,
+  resolveVariables,
+  stitchCatalog,
+  type Count,
+  type Part,
+  type Pattern,
+  type RowGroup,
+  type RowLoop,
+  type RowNode,
+  type Section,
+  type StitchDef,
+} from '../../engine/index.js';
+import { h, toast } from '../dom.js';
+import { recomputeNow, state } from '../state.js';
+import { savePattern } from '../store.js';
+
+/** « 12 », « = 30 + 2*t », « s:26, l:30, xxl:32 ». */
+export function formatCount(value: Count | undefined): string {
+  if (value === undefined) return '1';
+  if (typeof value === 'number') return String(value);
+  if ('expr' in value) return `= ${(value as { expr: string }).expr}`;
+  return Object.entries(value)
+    .map(([size, n]) => `${size}:${n}`)
+    .join(', ');
+}
+
+export function parseCount(text: string): Count {
+  const trimmed = text.trim();
+  if (trimmed.startsWith('=')) return { expr: trimmed.slice(1).trim() };
+  if (trimmed.includes(':')) {
+    const bySize: Record<string, number> = {};
+    for (const chunk of trimmed.split(',')) {
+      const [size, value] = chunk.split(':');
+      if (size && value !== undefined) bySize[size.trim()] = Number(value.trim());
+    }
+    return bySize;
+  }
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : 0;
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function changed(container: HTMLElement): void {
+  recomputeNow();
+  const stored = state.stored;
+  if (stored) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      void savePattern({ id: stored.id, pattern: stored.pattern, meta: stored.meta, ...(stored.images ? { images: stored.images } : {}) });
+    }, 500);
+  }
+  render(container);
+}
+
+function field(label: string, value: string, onChange: (value: string) => void, placeholder = ''): HTMLElement {
+  return h(
+    'label',
+    { class: 'field' },
+    h('span', { text: label }),
+    h('input', {
+      attrs: { type: 'text', value, placeholder },
+      on: { change: (event) => onChange((event.target as HTMLInputElement).value) },
+    }),
+  );
+}
+
+function numberField(label: string, value: number | undefined, onChange: (value: number) => void): HTMLElement {
+  return h(
+    'label',
+    { class: 'field field--num' },
+    h('span', { text: label }),
+    h('input', {
+      attrs: { type: 'number', value: value ?? '', min: 0 },
+      on: { change: (event) => onChange(Number((event.target as HTMLInputElement).value)) },
+    }),
+  );
+}
+
+function selectField<T extends string>(
+  label: string,
+  value: T,
+  options: { value: T; label: string }[],
+  onChange: (value: T) => void,
+): HTMLElement {
+  return h(
+    'label',
+    { class: 'field' },
+    h('span', { text: label }),
+    h(
+      'select',
+      { on: { change: (event) => onChange((event.target as HTMLSelectElement).value as T) } },
+      options.map((option) => h('option', { text: option.label, attrs: { value: option.value, selected: option.value === value } })),
+    ),
+  );
+}
+
+function iconButton(label: string, title: string, onClick: () => void, className = ''): HTMLElement {
+  return h('button', { class: `icon-btn ${className}`, text: label, title, attrs: { 'aria-label': title }, on: { click: onClick } });
+}
+
+function stitchOptions(catalog: Map<string, StitchDef>): HTMLElement[] {
+  const groups: Record<string, string> = {
+    base: 'Points de base',
+    increase: 'Augmentations',
+    decrease: 'Diminutions',
+    cable: 'Torsades',
+    edge: 'Bords',
+    hold: 'Mailles en attente',
+    other: 'Autres',
+  };
+  return Object.entries(groups).map(([category, title]) =>
+    h(
+      'optgroup',
+      { attrs: { label: title } },
+      [...catalog.values()]
+        .filter((def) => def.category === category)
+        .map((def) => h('option', { text: `${def.label} (${def.abbr || def.id})`, attrs: { value: def.id } })),
+    ),
+  );
+}
+
+function runRow(section: Section, index: number, catalog: Map<string, StitchDef>, container: HTMLElement): HTMLElement {
+  const run = section.runs[index]!;
+  const select = h(
+    'select',
+    {
+      class: 'run-stitch',
+      on: {
+        change: (event) => {
+          run.stitch = (event.target as HTMLSelectElement).value;
+          changed(container);
+        },
+      },
+    },
+    stitchOptions(catalog),
+  );
+  select.value = run.stitch;
+
+  return h(
+    'div',
+    { class: 'run' },
+    select,
+    h('input', {
+      class: 'run-count',
+      attrs: { type: 'text', value: formatCount(run.count), title: 'Nombre de mailles : 12, = expression, ou s:26, l:30' },
+      on: {
+        change: (event) => {
+          run.count = parseCount((event.target as HTMLInputElement).value);
+          changed(container);
+        },
+      },
+    }),
+    h('input', {
+      class: 'run-note',
+      attrs: { type: 'text', value: run.note ?? '', placeholder: 'précision affichée en mode suivi' },
+      on: {
+        change: (event) => {
+          const value = (event.target as HTMLInputElement).value.trim();
+          if (value) run.note = value;
+          else delete run.note;
+          changed(container);
+        },
+      },
+    }),
+    iconButton('✕', 'Supprimer la série', () => {
+      section.runs.splice(index, 1);
+      if (section.runs.length === 0) section.runs.push({ stitch: 'k', count: 1 });
+      changed(container);
+    }, 'icon-btn--danger'),
+  );
+}
+
+function sectionBlock(group: RowGroup, index: number, catalog: Map<string, StitchDef>, container: HTMLElement): HTMLElement {
+  const section = group.sections[index]!;
+  return h(
+    'div',
+    { class: 'section-block' },
+    h(
+      'div',
+      { class: 'section-head' },
+      h('input', {
+        class: 'section-name',
+        attrs: { type: 'text', value: section.name ?? '', placeholder: 'nom de la section (Devant, Raglan…)' },
+        on: {
+          change: (event) => {
+            const value = (event.target as HTMLInputElement).value.trim();
+            if (value) section.name = value;
+            else delete section.name;
+            changed(container);
+          },
+        },
+      }),
+      h('input', {
+        class: 'section-repeat',
+        attrs: { type: 'text', value: formatCount(section.repeat), title: 'Répétitions de la section' },
+        on: {
+          change: (event) => {
+            section.repeat = parseCount((event.target as HTMLInputElement).value);
+            changed(container);
+          },
+        },
+      }),
+      iconButton('✕', 'Supprimer la section', () => {
+        group.sections.splice(index, 1);
+        if (group.sections.length === 0) group.sections.push({ runs: [{ stitch: 'k', count: 1 }] });
+        changed(container);
+      }, 'icon-btn--danger'),
+    ),
+    ...section.runs.map((_, runIndex) => runRow(section, runIndex, catalog, container)),
+    h('button', {
+      class: 'btn btn--small',
+      text: '+ série de mailles',
+      on: {
+        click: () => {
+          section.runs.push({ stitch: 'k', count: 1 });
+          changed(container);
+        },
+      },
+    }),
+  );
+}
+
+function rowNodeBlock(
+  nodes: RowNode[],
+  index: number,
+  catalog: Map<string, StitchDef>,
+  container: HTMLElement,
+  depth: number,
+): HTMLElement {
+  const node = nodes[index]!;
+  const remove = iconButton('✕', 'Supprimer', () => {
+    nodes.splice(index, 1);
+    changed(container);
+  }, 'icon-btn--danger');
+  const moveUp = iconButton('↑', 'Monter', () => {
+    if (index === 0) return;
+    [nodes[index - 1], nodes[index]] = [nodes[index]!, nodes[index - 1]!];
+    changed(container);
+  });
+  const moveDown = iconButton('↓', 'Descendre', () => {
+    if (index >= nodes.length - 1) return;
+    [nodes[index + 1], nodes[index]] = [nodes[index]!, nodes[index + 1]!];
+    changed(container);
+  });
+
+  if (isRowLoop(node)) {
+    const loop = node as RowLoop;
+    return h(
+      'div',
+      { class: `loop depth-${depth}` },
+      h(
+        'div',
+        { class: 'loop-head' },
+        h('span', { class: 'tag', text: 'Répétition' }),
+        field('Étiquette', loop.label ?? '', (value) => {
+          if (value) loop.label = value;
+          else delete loop.label;
+          changed(container);
+        }),
+        field('× fois', formatCount(loop.repeat), (value) => {
+          loop.repeat = parseCount(value);
+          changed(container);
+        }),
+        field('Variable', loop.var ?? '', (value) => {
+          if (value) loop.var = value;
+          else delete loop.var;
+          changed(container);
+        }, 'ex. t'),
+        moveUp,
+        moveDown,
+        remove,
+      ),
+      h('div', { class: 'loop-body' },
+        ...loop.rows.map((_, childIndex) => rowNodeBlock(loop.rows, childIndex, catalog, container, depth + 1)),
+        h('button', { class: 'btn btn--small', text: '+ rang', on: { click: () => { loop.rows.push(blankRow()); changed(container); } } }),
+      ),
+    );
+  }
+
+  const group = node as RowGroup;
+  return h(
+    'div',
+    { class: `rowgroup depth-${depth}` },
+    h(
+      'div',
+      { class: 'rowgroup-head' },
+      field('Étiquette', group.label ?? '', (value) => {
+        if (value) group.label = value;
+        else delete group.label;
+        changed(container);
+      }),
+      field('× rangs', formatCount(group.repeat), (value) => {
+        group.repeat = parseCount(value);
+        changed(container);
+      }),
+      selectField('Côté', group.side ?? 'auto', [
+        { value: 'auto', label: 'automatique' },
+        { value: 'rs', label: 'endroit' },
+        { value: 'ws', label: 'envers' },
+      ], (value) => {
+        if (value === 'auto') delete group.side;
+        else group.side = value as 'rs' | 'ws';
+        changed(container);
+      }),
+      h(
+        'label',
+        { class: 'field field--check' },
+        h('input', {
+          attrs: { type: 'checkbox', checked: group.shortRow === true },
+          on: {
+            change: (event) => {
+              if ((event.target as HTMLInputElement).checked) group.shortRow = true;
+              else delete group.shortRow;
+              changed(container);
+            },
+          },
+        }),
+        h('span', { text: 'rang raccourci' }),
+      ),
+      moveUp,
+      moveDown,
+      remove,
+    ),
+    field('Note du rang', group.note ?? '', (value) => {
+      if (value) group.note = value;
+      else delete group.note;
+      changed(container);
+    }),
+    ...group.sections.map((_, sectionIndex) => sectionBlock(group, sectionIndex, catalog, container)),
+    h('button', {
+      class: 'btn btn--small',
+      text: '+ section',
+      on: {
+        click: () => {
+          group.sections.push({ runs: [{ stitch: 'k', count: 1 }] });
+          changed(container);
+        },
+      },
+    }),
+  );
+}
+
+function blankRow(): RowGroup {
+  return { sections: [{ runs: [{ stitch: 'k', count: 1 }] }] };
+}
+
+function partBlock(pattern: Pattern, index: number, catalog: Map<string, StitchDef>, container: HTMLElement): HTMLElement {
+  const part = pattern.parts[index]!;
+  const expandedPart = state.expanded?.parts.find((p) => p.id === part.id);
+  return h(
+    'details',
+    { class: 'part-edit', attrs: { open: index === 0 } },
+    h('summary', {
+      text: `${part.name} — ${part.construction === 'round' ? 'en rond' : 'à plat'}${
+        expandedPart ? ` · ${expandedPart.rows.length} rangs · ${expandedPart.startStitches} → ${expandedPart.endStitches} m` : ''
+      }`,
+    }),
+    h(
+      'div',
+      { class: 'part-fields' },
+      field('Nom', part.name, (value) => {
+        part.name = value;
+        changed(container);
+      }),
+      field('Identifiant', part.id, (value) => {
+        part.id = value;
+        changed(container);
+      }),
+      selectField('Construction', part.construction, [
+        { value: 'flat', label: 'à plat (allers-retours)' },
+        { value: 'round', label: 'en rond' },
+      ], (value) => {
+        part.construction = value as 'flat' | 'round';
+        changed(container);
+      }),
+      field('Mailles de départ', part.startStitches === undefined ? '' : formatCount(part.startStitches), (value) => {
+        if (value.trim() === '') delete part.startStitches;
+        else part.startStitches = parseCount(value);
+        changed(container);
+      }, 'vide = suite de la partie précédente'),
+      field('Note', part.note ?? '', (value) => {
+        if (value) part.note = value;
+        else delete part.note;
+        changed(container);
+      }),
+      h(
+        'div',
+        { class: 'part-tools' },
+        iconButton('↑', 'Monter la partie', () => {
+          if (index === 0) return;
+          [pattern.parts[index - 1], pattern.parts[index]] = [pattern.parts[index]!, pattern.parts[index - 1]!];
+          changed(container);
+        }),
+        iconButton('↓', 'Descendre la partie', () => {
+          if (index >= pattern.parts.length - 1) return;
+          [pattern.parts[index + 1], pattern.parts[index]] = [pattern.parts[index]!, pattern.parts[index + 1]!];
+          changed(container);
+        }),
+        iconButton('✕', 'Supprimer la partie', () => {
+          if (!confirm(`Supprimer la partie « ${part.name} » ?`)) return;
+          pattern.parts.splice(index, 1);
+          changed(container);
+        }, 'icon-btn--danger'),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'part-rows' },
+      ...part.rows.map((_, rowIndex) => rowNodeBlock(part.rows, rowIndex, catalog, container, 0)),
+      h(
+        'div',
+        { class: 'row-add' },
+        h('button', { class: 'btn btn--small', text: '+ rang', on: { click: () => { part.rows.push(blankRow()); changed(container); } } }),
+        h('button', {
+          class: 'btn btn--small',
+          text: '+ répétition de rangs',
+          on: {
+            click: () => {
+              part.rows.push({ repeat: 2, var: 't', rows: [blankRow()] });
+              changed(container);
+            },
+          },
+        }),
+      ),
+    ),
+  );
+}
+
+export function render(container: HTMLElement): void {
+  const { stored, report } = state;
+  if (!stored) {
+    container.replaceChildren(h('div', { class: 'empty' }, h('p', { text: 'Ouvrez ou créez un modèle.' })));
+    return;
+  }
+  const pattern = stored.pattern;
+  const catalog = stitchCatalog(pattern.stitches);
+
+  const meta = h(
+    'section',
+    { class: 'block' },
+    h('h2', { text: 'Le modèle' }),
+    h(
+      'div',
+      { class: 'grid-fields' },
+      field('Titre', pattern.title, (value) => {
+        pattern.title = value;
+        stored.meta.title = value;
+        changed(container);
+      }),
+      field('Auteur', stored.meta.author ?? '', (value) => {
+        stored.meta.author = value;
+        changed(container);
+      }),
+      selectField('Licence', stored.meta.license ?? '', [
+        { value: '', label: 'non précisée' },
+        { value: 'CC-BY-4.0', label: 'CC BY 4.0' },
+        { value: 'CC-BY-SA-4.0', label: 'CC BY-SA 4.0' },
+        { value: 'CC-BY-NC-4.0', label: 'CC BY-NC 4.0' },
+        { value: 'CC-BY-NC-SA-4.0', label: 'CC BY-NC-SA 4.0' },
+        { value: 'CC0-1.0', label: 'CC0 (domaine public)' },
+      ], (value) => {
+        stored.meta.license = value;
+        changed(container);
+      }),
+      field('Fil', stored.meta.yarn ?? '', (value) => {
+        stored.meta.yarn = value;
+        changed(container);
+      }),
+      field('Aiguilles', stored.meta.needles ?? '', (value) => {
+        stored.meta.needles = value;
+        changed(container);
+      }),
+      numberField('Échantillon : mailles / 10 cm', pattern.gauge?.stitches, (value) => {
+        pattern.gauge = { rows: 30, ...pattern.gauge, stitches: value };
+        changed(container);
+      }),
+      numberField('Échantillon : rangs / 10 cm', pattern.gauge?.rows, (value) => {
+        pattern.gauge = { stitches: 22, ...pattern.gauge, rows: value };
+        changed(container);
+      }),
+    ),
+  );
+
+  const sizes = h(
+    'section',
+    { class: 'block' },
+    h('h2', { text: 'Tailles' }),
+    h(
+      'div',
+      { class: 'chips' },
+      ...pattern.sizes.map((size, index) =>
+        h(
+          'div',
+          { class: 'chip' },
+          h('input', {
+            class: 'chip-input',
+            attrs: { type: 'text', value: size.label, size: 6 },
+            on: {
+              change: (event) => {
+                size.label = (event.target as HTMLInputElement).value;
+                changed(container);
+              },
+            },
+          }),
+          h('code', { text: size.id }),
+          pattern.sizes.length > 1
+            ? iconButton('✕', `Supprimer la taille ${size.label}`, () => {
+                pattern.sizes.splice(index, 1);
+                changed(container);
+              }, 'icon-btn--danger')
+            : null,
+        ),
+      ),
+      h('button', {
+        class: 'chip chip--add',
+        text: '+ taille',
+        on: {
+          click: () => {
+            const label = prompt('Nom de la taille (ex. « XL ») :');
+            if (!label) return;
+            const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            pattern.sizes.push({ id, label });
+            changed(container);
+          },
+        },
+      }),
+    ),
+  );
+
+  let varValues: Record<string, number> = {};
+  try {
+    varValues = resolveVariables(pattern.variables, state.size);
+  } catch {
+    /* une variable fautive est déjà signalée par la validation */
+  }
+
+  const variables = h(
+    'section',
+    { class: 'block' },
+    h('h2', { text: 'Variables' }),
+    h('p', { class: 'muted', text: 'Réutilisables dans les nombres de mailles : « = 2*dosDepart + 8 ». Résolues dans l’ordre d’apparition.' }),
+    h(
+      'div',
+      { class: 'vars' },
+      ...Object.entries(pattern.variables ?? {}).map(([name, value]) =>
+        h(
+          'div',
+          { class: 'var' },
+          h('code', { text: name }),
+          h('input', {
+            attrs: { type: 'text', value: formatCount(value) },
+            on: {
+              change: (event) => {
+                pattern.variables![name] = parseCount((event.target as HTMLInputElement).value);
+                changed(container);
+              },
+            },
+          }),
+          h('span', { class: 'muted', text: varValues[name] === undefined ? '' : `= ${varValues[name]}` }),
+          iconButton('✕', `Supprimer ${name}`, () => {
+            delete pattern.variables![name];
+            changed(container);
+          }, 'icon-btn--danger'),
+        ),
+      ),
+      h('button', {
+        class: 'btn btn--small',
+        text: '+ variable',
+        on: {
+          click: () => {
+            const name = prompt('Nom de la variable (sans espace) :');
+            if (!name) return;
+            pattern.variables = { ...pattern.variables, [name.trim()]: 0 };
+            changed(container);
+          },
+        },
+      }),
+    ),
+  );
+
+  const validation = h(
+    'section',
+    { class: report?.ok ? 'alert alert--ok' : 'alert alert--error' },
+    h('strong', { text: report?.ok ? 'Comptes de mailles vérifiés' : `${report?.errors.length ?? 0} erreur(s)` }),
+    report && !report.ok
+      ? h('pre', { class: 'report', text: formatReport(report).split('\n').slice(0, 12).join('\n') })
+      : null,
+  );
+
+  const json = h('textarea', { class: 'json', attrs: { rows: 12, spellcheck: 'false' }, text: JSON.stringify(pattern, null, 2) });
+
+  container.replaceChildren(
+    h(
+      'header',
+      { class: 'doc-head' },
+      h('h1', { text: 'Éditeur' }),
+      h('p', { class: 'muted', text: 'Chaque modification est revérifiée par le moteur et enregistrée sur cet appareil.' }),
+    ),
+    validation,
+    meta,
+    sizes,
+    variables,
+    h(
+      'section',
+      { class: 'block' },
+      h('h2', { text: 'Parties' }),
+      ...pattern.parts.map((_, index) => partBlock(pattern, index, catalog, container)),
+      h('button', {
+        class: 'btn',
+        text: '+ partie',
+        on: {
+          click: () => {
+            const name = prompt('Nom de la partie :', 'Nouvelle partie');
+            if (!name) return;
+            const part: Part = {
+              id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+              name,
+              construction: 'round',
+              rows: [blankRow()],
+            };
+            pattern.parts.push(part);
+            changed(container);
+          },
+        },
+      }),
+    ),
+    h(
+      'details',
+      { class: 'block' },
+      h('summary', { text: 'JSON brut (pour les cas que l’éditeur ne couvre pas encore)' }),
+      json,
+      h('button', {
+        class: 'btn',
+        text: 'Appliquer le JSON',
+        on: {
+          click: () => {
+            try {
+              const parsed = JSON.parse(json.value) as Pattern;
+              stored.pattern = parsed;
+              changed(container);
+              toast('JSON appliqué.');
+            } catch (error) {
+              toast(`JSON invalide : ${(error as Error).message}`, 'error');
+            }
+          },
+        },
+      }),
+    ),
+  );
+}

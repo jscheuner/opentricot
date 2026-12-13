@@ -1,0 +1,373 @@
+{
+  "format": "tricot",
+  "schemaVersion": "0.1.0",
+  "id": "pull-raglan-demo",
+  "title": "Pull raglan de haut en bas",
+  "sizes": [
+    { "id": "s", "label": "S" },
+    { "id": "l", "label": "L" },
+    { "id": "xxl", "label": "XXL" }
+  ],
+  "gauge": { "stitches": 22, "rows": 30, "over": 10, "pattern": "jersey" },
+  "variables": {
+    "dosDepart": { "s": 26, "l": 30, "xxl": 32 },
+    "mancheDepart": { "s": 14, "l": 14, "xxl": 16 },
+    "nAug": { "s": 14, "l": 16, "xxl": 18 },
+    "sousBras": 8,
+    "toursCorps": { "s": 52, "l": 58, "xxl": 62 },
+    "nDim": { "s": 6, "l": 8, "xxl": 7 },
+    "mEncolure": { "expr": "2*dosDepart + 2*mancheDepart + 8" },
+    "dosFinal": { "expr": "dosDepart + 2*nAug" },
+    "mancheFinal": { "expr": "mancheDepart + 2*nAug" },
+    "mCorps": { "expr": "2*(dosFinal + 2) + 2*sousBras" },
+    "mManche": { "expr": "mancheFinal + 2 + sousBras" },
+    "mPoignet": { "expr": "mManche - 2*nDim" }
+  },
+  "parts": [
+    {
+      "id": "montage",
+      "name": "Montage de l'encolure",
+      "construction": "round",
+      "startStitches": 0,
+      "note": "Monter les mailles en rond et placer le marqueur de début de tour au milieu du dos.",
+      "rows": [
+        {
+          "id": "co",
+          "label": "Montage",
+          "sections": [
+            { "name": "Encolure", "runs": [{ "stitch": "co", "count": { "expr": "mEncolure" } }] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "empiecement",
+      "name": "Empiècement raglan",
+      "construction": "round",
+      "note": "Les augmentations se font de part et d'autre des 4 lignes de raglan, un tour sur deux.",
+      "rows": [
+        {
+          "id": "preparation",
+          "label": "Tours de mise en place",
+          "repeat": 2,
+          "sections": [
+            { "name": "Tour entier", "runs": [{ "stitch": "k", "count": { "expr": "mEncolure" } }] }
+          ]
+        },
+        {
+          "id": "raglan",
+          "label": "Augmentations raglan",
+          "repeat": { "expr": "nAug" },
+          "var": "t",
+          "rows": [
+            {
+              "id": "aug",
+              "note": "Tour d'augmentation : 8 mailles de plus.",
+              "sections": [
+                { "name": "Dos", "runs": [{ "stitch": "k", "count": { "expr": "dosDepart + 2*t" } }] },
+                {
+                  "name": "Raglan",
+                  "runs": [
+                    { "stitch": "yo", "count": 1 },
+                    { "stitch": "k", "count": 2 },
+                    { "stitch": "yo", "count": 1 }
+                  ]
+                },
+                { "name": "Manche", "runs": [{ "stitch": "k", "count": { "expr": "mancheDepart + 2*t" } }] },
+                {
+                  "name": "Raglan",
+                  "runs": [
+                    { "stitch": "yo", "count": 1 },
+                    { "stitch": "k", "count": 2 },
+                    { "stitch": "yo", "count": 1 }
+                  ]
+                },
+                { "name": "Devant", "runs": [{ "stitch": "k", "count": { "expr": "dosDepart + 2*t" } }] },
+                {
+                  "name": "Raglan",
+                  "runs": [
+                    { "stitch": "yo", "count": 1 },
+                    { "stitch": "k", "count": 2 },
+                    { "stitch": "yo", "count": 1 }
+                  ]
+                },
+                { "name": "Manche", "runs": [{ "stitch": "k", "count": { "expr": "mancheDepart + 2*t" } }] },
+                {
+                  "name": "Raglan",
+                  "runs": [
+                    { "stitch": "yo", "count": 1 },
+                    { "stitch": "k", "count": 2 },
+                    { "stitch": "yo", "count": 1 }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "plain",
+              "note": "Tour sans augmentation : tricoter les jetés par le brin arrière pour fermer les trous.",
+              "sections": [
+                { "name": "Dos", "runs": [{ "stitch": "k", "count": { "expr": "dosDepart + 2*t + 2" } }] },
+                { "name": "Raglan", "runs": [{ "stitch": "k", "count": 2 }] },
+                { "name": "Manche", "runs": [{ "stitch": "k", "count": { "expr": "mancheDepart + 2*t + 2" } }] },
+                { "name": "Raglan", "runs": [{ "stitch": "k", "count": 2 }] },
+                { "name": "Devant", "runs": [{ "stitch": "k", "count": { "expr": "dosDepart + 2*t + 2" } }] },
+                { "name": "Raglan", "runs": [{ "stitch": "k", "count": 2 }] },
+                { "name": "Manche", "runs": [{ "stitch": "k", "count": { "expr": "mancheDepart + 2*t + 2" } }] },
+                { "name": "Raglan", "runs": [{ "stitch": "k", "count": 2 }] }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "division",
+      "name": "Division corps / manches",
+      "construction": "round",
+      "rows": [
+        {
+          "id": "div",
+          "label": "Tour de division",
+          "note": "Mettre les mailles de manche en attente sur un fil auxiliaire et monter les mailles de dessous de bras.",
+          "sections": [
+            { "name": "Dos", "runs": [{ "stitch": "k", "count": { "expr": "dosFinal + 1" } }] },
+            {
+              "name": "Manche gauche en attente",
+              "runs": [{ "stitch": "hold", "count": { "expr": "mancheFinal + 2" }, "pool": "manche-gauche" }]
+            },
+            { "name": "Dessous de bras", "runs": [{ "stitch": "co", "count": { "expr": "sousBras" } }] },
+            { "name": "Devant", "runs": [{ "stitch": "k", "count": { "expr": "dosFinal + 2" } }] },
+            {
+              "name": "Manche droite en attente",
+              "runs": [{ "stitch": "hold", "count": { "expr": "mancheFinal + 2" }, "pool": "manche-droite" }]
+            },
+            { "name": "Dessous de bras", "runs": [{ "stitch": "co", "count": { "expr": "sousBras" } }] },
+            { "name": "Dos", "runs": [{ "stitch": "k", "count": 1 }] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "corps",
+      "name": "Corps",
+      "construction": "round",
+      "rows": [
+        {
+          "id": "jersey",
+          "label": "Jersey",
+          "repeat": { "expr": "toursCorps" },
+          "sections": [{ "name": "Tour entier", "runs": [{ "stitch": "k", "count": { "expr": "mCorps" } }] }]
+        },
+        {
+          "id": "cotes",
+          "label": "Côtes 2/2",
+          "repeat": 12,
+          "sections": [
+            {
+              "name": "Côtes 2/2",
+              "repeat": { "expr": "mCorps / 4" },
+              "runs": [
+                { "stitch": "k", "count": 2 },
+                { "stitch": "p", "count": 2 }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "bo",
+          "label": "Rabattage",
+          "note": "Rabattre souplement en côtes.",
+          "sections": [{ "name": "Rabattage", "runs": [{ "stitch": "bo", "count": { "expr": "mCorps" } }] }]
+        }
+      ]
+    },
+    {
+      "id": "manche-gauche",
+      "name": "Manche gauche",
+      "construction": "round",
+      "startStitches": 0,
+      "rows": [
+        {
+          "id": "reprise",
+          "label": "Reprise des mailles",
+          "note": "Reprendre les mailles en attente et relever les mailles du dessous de bras.",
+          "sections": [
+            {
+              "name": "Mailles en attente",
+              "runs": [{ "stitch": "resume", "count": { "expr": "mancheFinal + 2" }, "pool": "manche-gauche" }]
+            },
+            { "name": "Dessous de bras", "runs": [{ "stitch": "pu", "count": { "expr": "sousBras" } }] }
+          ]
+        },
+        {
+          "id": "diminutions",
+          "label": "Diminutions de manche",
+          "repeat": { "expr": "nDim" },
+          "var": "d",
+          "rows": [
+            {
+              "id": "dim",
+              "note": "Tour de diminution : 2 mailles en moins, tous les 6 tours.",
+              "sections": [
+                {
+                  "name": "Dessous de bras",
+                  "runs": [
+                    { "stitch": "k", "count": 1 },
+                    { "stitch": "k2tog", "count": 1 }
+                  ]
+                },
+                { "name": "Manche", "runs": [{ "stitch": "k", "count": { "expr": "mManche - 2*d - 6" } }] },
+                {
+                  "name": "Dessous de bras",
+                  "runs": [
+                    { "stitch": "ssk", "count": 1 },
+                    { "stitch": "k", "count": 1 }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "entre-dim",
+              "repeat": 5,
+              "sections": [
+                { "name": "Tour entier", "runs": [{ "stitch": "k", "count": { "expr": "mManche - 2*d - 2" } }] }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "poignet",
+          "label": "Poignet",
+          "repeat": 10,
+          "sections": [
+            {
+              "name": "Côtes 2/2",
+              "repeat": { "expr": "mPoignet / 4" },
+              "runs": [
+                { "stitch": "k", "count": 2 },
+                { "stitch": "p", "count": 2 }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "bo-manche",
+          "label": "Rabattage",
+          "sections": [{ "name": "Rabattage", "runs": [{ "stitch": "bo", "count": { "expr": "mPoignet" } }] }]
+        }
+      ]
+    },
+    {
+      "id": "manche-droite",
+      "name": "Manche droite",
+      "construction": "round",
+      "startStitches": 0,
+      "note": "Identique à la manche gauche.",
+      "rows": [
+        {
+          "id": "reprise-d",
+          "label": "Reprise des mailles",
+          "sections": [
+            {
+              "name": "Mailles en attente",
+              "runs": [{ "stitch": "resume", "count": { "expr": "mancheFinal + 2" }, "pool": "manche-droite" }]
+            },
+            { "name": "Dessous de bras", "runs": [{ "stitch": "pu", "count": { "expr": "sousBras" } }] }
+          ]
+        },
+        {
+          "id": "diminutions-d",
+          "label": "Diminutions de manche",
+          "repeat": { "expr": "nDim" },
+          "var": "d",
+          "rows": [
+            {
+              "id": "dim-d",
+              "note": "Tour de diminution : 2 mailles en moins, tous les 6 tours.",
+              "sections": [
+                {
+                  "name": "Dessous de bras",
+                  "runs": [
+                    { "stitch": "k", "count": 1 },
+                    { "stitch": "k2tog", "count": 1 }
+                  ]
+                },
+                { "name": "Manche", "runs": [{ "stitch": "k", "count": { "expr": "mManche - 2*d - 6" } }] },
+                {
+                  "name": "Dessous de bras",
+                  "runs": [
+                    { "stitch": "ssk", "count": 1 },
+                    { "stitch": "k", "count": 1 }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "entre-dim-d",
+              "repeat": 5,
+              "sections": [
+                { "name": "Tour entier", "runs": [{ "stitch": "k", "count": { "expr": "mManche - 2*d - 2" } }] }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "poignet-d",
+          "label": "Poignet",
+          "repeat": 10,
+          "sections": [
+            {
+              "name": "Côtes 2/2",
+              "repeat": { "expr": "mPoignet / 4" },
+              "runs": [
+                { "stitch": "k", "count": 2 },
+                { "stitch": "p", "count": 2 }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "bo-manche-d",
+          "label": "Rabattage",
+          "sections": [{ "name": "Rabattage", "runs": [{ "stitch": "bo", "count": { "expr": "mPoignet" } }] }]
+        }
+      ]
+    },
+    {
+      "id": "col",
+      "name": "Col",
+      "construction": "round",
+      "startStitches": 0,
+      "note": "Relever les mailles sur le bord de montage de l'encolure.",
+      "rows": [
+        {
+          "id": "releve",
+          "label": "Relevé des mailles",
+          "sections": [
+            { "name": "Encolure", "runs": [{ "stitch": "pu", "count": { "expr": "mEncolure" } }] }
+          ]
+        },
+        {
+          "id": "cotes-col",
+          "label": "Côtes 1/1",
+          "repeat": 8,
+          "sections": [
+            {
+              "name": "Côtes 1/1",
+              "repeat": { "expr": "mEncolure / 2" },
+              "runs": [
+                { "stitch": "k", "count": 1 },
+                { "stitch": "p", "count": 1 }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "bo-col",
+          "label": "Rabattage",
+          "sections": [{ "name": "Rabattage", "runs": [{ "stitch": "bo", "count": { "expr": "mEncolure" } }] }]
+        }
+      ]
+    }
+  ]
+}
