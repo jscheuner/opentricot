@@ -1,0 +1,11 @@
+id,name,model_id,group_id/id,operation,domain
+access_tricot_tag_user,tricot.tag : lecture (utilisateurs),tricot.tag,base.group_user,r,
+access_tricot_tag_portal,tricot.tag : lecture (portail),tricot.tag,base.group_portal,r,
+access_tricot_tag_moderator,tricot.tag : tout (modération),tricot.tag,group_tricot_moderator,crud,
+access_tricot_pattern_user_own,tricot.pattern : les siens (utilisateurs),tricot.pattern,base.group_user,crud,"[('owner_id', '=', user.id)]"
+access_tricot_pattern_portal_own,tricot.pattern : les siens (portail),tricot.pattern,base.group_portal,crud,"[('owner_id', '=', user.id)]"
+access_tricot_pattern_user_public,tricot.pattern : bibliothèque publique (utilisateurs),tricot.pattern,base.group_user,r,"[('visibility', '=', 'public'), ('moderation_state', '=', 'approved')]"
+access_tricot_pattern_portal_public,tricot.pattern : bibliothèque publique (portail),tricot.pattern,base.group_portal,r,"[('visibility', '=', 'public'), ('moderation_state', '=', 'approved')]"
+access_tricot_pattern_moderator,tricot.pattern : tout (modération),tricot.pattern,group_tricot_moderator,crud,
+access_tricot_projet_user_own,tricot.projet : les siens (utilisateurs),tricot.projet,base.group_user,crud,"[('user_id', '=', user.id)]"
+access_tricot_projet_portal_own,tricot.projet : les siens (portail),tricot.projet,base.group_portal,crud,"[('user_id', '=', user.id)]"

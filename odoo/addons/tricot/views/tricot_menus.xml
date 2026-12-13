@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="tricot_menu_root" name="OpenTricot" sequence="60"
+              web_icon="tricot,static/description/icon.png"/>
+    <menuitem id="tricot_menu_patterns" name="Modèles" parent="tricot_menu_root"
+              action="tricot_pattern_action" sequence="10"/>
+    <menuitem id="tricot_menu_projets" name="Projets" parent="tricot_menu_root"
+              action="tricot_projet_action" sequence="20"/>
+    <menuitem id="tricot_menu_config" name="Configuration" parent="tricot_menu_root" sequence="90"
+              groups="tricot.group_tricot_moderator"/>
+    <menuitem id="tricot_menu_tags" name="Étiquettes" parent="tricot_menu_config"
+              action="tricot_tag_action" sequence="10"/>
+</odoo>

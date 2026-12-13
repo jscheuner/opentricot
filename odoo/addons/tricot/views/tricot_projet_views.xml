@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="tricot_projet_view_list" model="ir.ui.view">
+        <field name="name">tricot.projet.list</field>
+        <field name="model">tricot.projet</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="pattern_title"/>
+                <field name="size"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="client_modified"/>
+                <field name="finished"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="tricot_projet_view_form" model="ir.ui.view">
+        <field name="name">tricot.projet.form</field>
+        <field name="model">tricot.projet</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="pattern_id"/>
+                            <field name="pattern_title"/>
+                            <field name="size"/>
+                        </group>
+                        <group>
+                            <field name="user_id"/>
+                            <field name="project_uid"/>
+                            <field name="client_modified"/>
+                            <field name="finished"/>
+                        </group>
+                    </group>
+                    <field name="data" readonly="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="tricot_projet_action" model="ir.actions.act_window">
+        <field name="name">Projets</field>
+        <field name="res_model">tricot.projet</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

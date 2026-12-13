@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="tricot_pattern_view_list" model="ir.ui.view">
+        <field name="name">tricot.pattern.list</field>
+        <field name="model">tricot.pattern</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="author"/>
+                <field name="owner_id" widget="many2one_avatar_user"/>
+                <field name="license"/>
+                <field name="visibility" widget="badge"/>
+                <field name="moderation_state" widget="badge"
+                       decoration-warning="moderation_state == 'pending'"
+                       decoration-success="moderation_state == 'approved'"
+                       decoration-danger="moderation_state == 'refused'"/>
+                <field name="tag_ids" widget="many2many_tags" options="{'color_field': 'color'}"/>
+                <field name="write_date" string="Modifié"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="tricot_pattern_view_form" model="ir.ui.view">
+        <field name="name">tricot.pattern.form</field>
+        <field name="model">tricot.pattern</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_submit_moderation" type="object" string="Soumettre à la bibliothèque"
+                            invisible="moderation_state not in ('none', 'refused')"/>
+                    <button name="action_approve" type="object" string="Approuver" class="btn-primary"
+                            invisible="moderation_state != 'pending'" groups="tricot.group_tricot_moderator"/>
+                    <button name="action_refuse" type="object" string="Refuser"
+                            invisible="moderation_state != 'pending'" groups="tricot.group_tricot_moderator"/>
+                    <field name="moderation_state" widget="statusbar" statusbar_visible="none,pending,approved"/>
+                </header>
+                <sheet>
+                    <field name="image" widget="image" class="oe_avatar"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Titre du modèle"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="author"/>
+                            <field name="owner_id"/>
+                            <field name="license"/>
+                            <field name="visibility"/>
+                        </group>
+                        <group>
+                            <field name="file" filename="file_name"/>
+                            <field name="file_name" invisible="1"/>
+                            <field name="pattern_uid"/>
+                            <field name="format_version"/>
+                            <field name="tag_ids" widget="many2many_tags" options="{'color_field': 'color'}"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Projets">
+                            <field name="projet_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="user_id"/>
+                                    <field name="size"/>
+                                    <field name="finished"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="tricot_pattern_view_search" model="ir.ui.view">
+        <field name="name">tricot.pattern.search</field>
+        <field name="model">tricot.pattern</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="author"/>
+                <field name="tag_ids"/>
+                <filter name="mine" string="Mes modèles" domain="[('owner_id', '=', uid)]"/>
+                <filter name="to_moderate" string="À modérer" domain="[('moderation_state', '=', 'pending')]"/>
+                <filter name="public" string="Bibliothèque publique"
+                        domain="[('visibility', '=', 'public'), ('moderation_state', '=', 'approved')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="tricot_pattern_action" model="ir.actions.act_window">
+        <field name="name">Modèles</field>
+        <field name="res_model">tricot.pattern</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_mine': 1}</field>
+    </record>
+
+    <record id="tricot_tag_action" model="ir.actions.act_window">
+        <field name="name">Étiquettes</field>
+        <field name="res_model">tricot.tag</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

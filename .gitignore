@@ -6,3 +6,4 @@ www/schema/
 *.tricot
 .DS_Store
 modeles-perso/
+odoo/.env

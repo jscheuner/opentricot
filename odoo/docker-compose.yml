@@ -1,0 +1,45 @@
+# Odoo 20 Community + PostgreSQL pour développer le module `tricot` en local.
+# Démarrer : docker compose up -d   → http://localhost:8069
+# Arrêter  : docker compose down    (les données restent dans les volumes)
+# Les mots de passe viennent de odoo/.env (non versionné, voir .env.exemple).
+name: opentricot-odoo
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copier .env.exemple en .env}
+      POSTGRES_DB: postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  odoo:
+    image: odoo:20
+    depends_on:
+      - db
+    ports:
+      - "127.0.0.1:8069:8069"
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: ${POSTGRES_PASSWORD}
+      ODOO_ADMIN_PASSWORD: ${ODOO_ADMIN_PASSWORD:?Copier .env.exemple en .env}
+      # Configuration de l'image + mot de passe maître (gestion des bases), lu par Odoo via ODOO_RC.
+      ODOO_RC: /tmp/odoo.conf
+    entrypoint:
+      - sh
+      - -c
+      - |
+        { cat /etc/odoo/odoo.conf; echo "admin_passwd = $$ODOO_ADMIN_PASSWORD"; } > /tmp/odoo.conf
+        exec /entrypoint.sh odoo --dev=reload,xml "$$@"
+      - odoo
+    volumes:
+      - odoo-data:/var/lib/odoo
+      - ./addons:/mnt/extra-addons
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  odoo-data:
