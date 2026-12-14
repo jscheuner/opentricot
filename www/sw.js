@@ -1,7 +1,7 @@
 /* Service worker : OpenTricot doit fonctionner hors ligne, y compris la
    première fois qu'on ouvre un modèle dans le train. */
 
-const CACHE = 'opentricot-v8';
+const CACHE = 'opentricot-v9';
 const SHELL = [
   './',
   './index.html',

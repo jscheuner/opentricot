@@ -720,3 +720,6 @@ body[data-view="suivi"] .view {
   .loader-ball { animation-duration: 3s; }
   .loader-thread { animation: none; stroke-dashoffset: 0; }
 }
+/* Pendant qu'un changement de structure redessine l'éditeur. */
+.editor-busy { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--paper) 70%, transparent); }
+.editor-busy .loader { background: var(--card); border-radius: 1rem; padding: 1.5rem 2rem; box-shadow: 0 4px 24px rgb(0 0 0 / 0.15); }

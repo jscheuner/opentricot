@@ -166,6 +166,11 @@ export function setPatternAndKeep(update: (pattern: AppState['stored']) => void)
   emit();
 }
 
+/** Recalcule sans redessiner la vue (l'éditeur met lui-même à jour ce qui change). */
+export function recomputeQuietly(): void {
+  recompute();
+}
+
 export function recomputeNow(): void {
   recompute();
   emit();

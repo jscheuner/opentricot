@@ -21,7 +21,7 @@ import {
   type StitchDef,
 } from '../../engine/index.js';
 import { afterPaint, h, loader, toast } from '../dom.js';
-import { recomputeNow, state } from '../state.js';
+import { recomputeNow, recomputeQuietly, state } from '../state.js';
 import { savePattern } from '../store.js';
 
 /** « 12 », « = 30 + 2*t », « s:26, l:30, xxl:32 ». */
@@ -51,16 +51,75 @@ export function parseCount(text: string): Count {
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
-function changed(container: HTMLElement): void {
-  recomputeNow();
+function scheduleSave(): void {
   const stored = state.stored;
-  if (stored) {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      void savePattern({ id: stored.id, pattern: stored.pattern, meta: stored.meta, ...(stored.images ? { images: stored.images } : {}) });
-    }, 500);
+  if (!stored) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    void savePattern({ id: stored.id, pattern: stored.pattern, meta: stored.meta, ...(stored.images ? { images: stored.images } : {}) });
+  }, 500);
+}
+
+/**
+ * Changement de structure (ajout, suppression, déplacement) : l'éditeur est
+ * redessiné. La pelote s'affiche d'abord, car un grand modèle prend un moment.
+ */
+function changed(container: HTMLElement): void {
+  scheduleSave();
+  const cover = h('div', { class: 'editor-busy' }, loader('Mise à jour…'));
+  container.append(cover);
+  // recomputeNow prévient l'application, qui redessine la vue (une seule fois).
+  afterPaint(() => {
+    cover.remove();
+    recomputeNow();
+  });
+}
+
+/**
+ * Simple valeur modifiée : le champ affiche déjà la nouvelle valeur, on ne
+ * met à jour que la vérification, les résumés des parties, les variables et le JSON.
+ */
+function edited(container: HTMLElement): void {
+  scheduleSave();
+  recomputeQuietly();
+  const pattern = state.stored?.pattern;
+  if (!pattern) return;
+  container.querySelector('.editor-validation')?.replaceWith(validationBlock());
+  container.querySelectorAll<HTMLElement>('summary[data-part]').forEach((summary) => {
+    const part = pattern.parts[Number(summary.dataset['part'])];
+    if (part) summary.textContent = partSummary(part);
+  });
+  let values: Record<string, number> = {};
+  try {
+    values = resolveVariables(pattern.variables, state.size);
+  } catch {
+    /* signalé par la vérification */
   }
-  render(container);
+  container.querySelectorAll<HTMLElement>('[data-var]').forEach((span) => {
+    const value = values[span.dataset['var']!];
+    span.textContent = value === undefined ? '' : `= ${value}`;
+  });
+  const json = container.querySelector<HTMLTextAreaElement>('textarea.json');
+  if (json) json.value = JSON.stringify(pattern, null, 2);
+}
+
+function partSummary(part: Part): string {
+  const expandedPart = state.expanded?.parts.find((p) => p.id === part.id);
+  return `${part.name} — ${part.construction === 'round' ? 'en rond' : 'à plat'}${
+    expandedPart ? ` · ${expandedPart.rows.length} rangs · ${expandedPart.startStitches} → ${expandedPart.endStitches} m` : ''
+  }`;
+}
+
+function validationBlock(): HTMLElement {
+  const report = state.report;
+  return h(
+    'section',
+    { class: `editor-validation ${report?.ok ? 'alert alert--ok' : 'alert alert--error'}` },
+    h('strong', { text: report?.ok ? 'Comptes de mailles vérifiés' : `${report?.errors.length ?? 0} erreur(s)` }),
+    report && !report.ok
+      ? h('pre', { class: 'report', text: formatReport(report).split('\n').slice(0, 12).join('\n') })
+      : null,
+  );
 }
 
 function field(label: string, value: string, onChange: (value: string) => void, placeholder = ''): HTMLElement {
@@ -164,7 +223,7 @@ function motifRunRow(section: Section, index: number, container: HTMLElement): H
       on: {
         change: (event) => {
           run.row = parseCount((event.target as HTMLInputElement).value);
-          changed(container);
+          edited(container);
         },
       },
     }),
@@ -174,7 +233,7 @@ function motifRunRow(section: Section, index: number, container: HTMLElement): H
       on: {
         change: (event) => {
           run.count = parseCount((event.target as HTMLInputElement).value);
-          changed(container);
+          edited(container);
         },
       },
     }),
@@ -199,7 +258,7 @@ function runRow(section: Section, index: number, catalog: Map<string, StitchDef>
       on: {
         change: (event) => {
           run.stitch = (event.target as HTMLSelectElement).value;
-          changed(container);
+          edited(container);
         },
       },
     },
@@ -220,7 +279,7 @@ function runRow(section: Section, index: number, catalog: Map<string, StitchDef>
       on: {
         change: (event) => {
           run.count = parseCount((event.target as HTMLInputElement).value);
-          changed(container);
+          edited(container);
         },
       },
     }),
@@ -232,7 +291,7 @@ function runRow(section: Section, index: number, catalog: Map<string, StitchDef>
           const value = (event.target as HTMLInputElement).value.trim();
           if (value) run.note = value;
           else delete run.note;
-          changed(container);
+          edited(container);
         },
       },
     }),
@@ -260,7 +319,7 @@ function sectionBlock(group: RowGroup, index: number, catalog: Map<string, Stitc
             const value = (event.target as HTMLInputElement).value.trim();
             if (value) section.name = value;
             else delete section.name;
-            changed(container);
+            edited(container);
           },
         },
       }),
@@ -270,7 +329,7 @@ function sectionBlock(group: RowGroup, index: number, catalog: Map<string, Stitc
         on: {
           change: (event) => {
             section.repeat = parseCount((event.target as HTMLInputElement).value);
-            changed(container);
+            edited(container);
           },
         },
       }),
@@ -329,16 +388,16 @@ function rowNodeBlock(
         field('Étiquette', loop.label ?? '', (value) => {
           if (value) loop.label = value;
           else delete loop.label;
-          changed(container);
+          edited(container);
         }),
         field('× fois', formatCount(loop.repeat), (value) => {
           loop.repeat = parseCount(value);
-          changed(container);
+          edited(container);
         }),
         field('Variable', loop.var ?? '', (value) => {
           if (value) loop.var = value;
           else delete loop.var;
-          changed(container);
+          edited(container);
         }, 'ex. t'),
         moveUp,
         moveDown,
@@ -361,11 +420,11 @@ function rowNodeBlock(
       field('Étiquette', group.label ?? '', (value) => {
         if (value) group.label = value;
         else delete group.label;
-        changed(container);
+        edited(container);
       }),
       field('× rangs', formatCount(group.repeat), (value) => {
         group.repeat = parseCount(value);
-        changed(container);
+        edited(container);
       }),
       selectField('Côté', group.side ?? 'auto', [
         { value: 'auto', label: 'automatique' },
@@ -374,7 +433,7 @@ function rowNodeBlock(
       ], (value) => {
         if (value === 'auto') delete group.side;
         else group.side = value as 'rs' | 'ws';
-        changed(container);
+        edited(container);
       }),
       h(
         'label',
@@ -385,7 +444,7 @@ function rowNodeBlock(
             change: (event) => {
               if ((event.target as HTMLInputElement).checked) group.shortRow = true;
               else delete group.shortRow;
-              changed(container);
+              edited(container);
             },
           },
         }),
@@ -398,7 +457,7 @@ function rowNodeBlock(
     field('Note du rang', group.note ?? '', (value) => {
       if (value) group.note = value;
       else delete group.note;
-      changed(container);
+      edited(container);
     }),
     ...group.sections.map((_, sectionIndex) => sectionBlock(group, sectionIndex, catalog, container)),
     h('button', {
@@ -423,7 +482,6 @@ let openParts = { patternId: '', ids: new Set<string>() };
 
 function partBlock(pattern: Pattern, index: number, catalog: Map<string, StitchDef>, container: HTMLElement): HTMLElement {
   const part = pattern.parts[index]!;
-  const expandedPart = state.expanded?.parts.find((p) => p.id === part.id);
   const isOpen = openParts.ids.has(part.id);
   // Les rangs d'une partie ne sont construits que lorsqu'on la déplie.
   const rows = h('div', { class: 'part-rows' });
@@ -468,17 +526,13 @@ function partBlock(pattern: Pattern, index: number, catalog: Map<string, StitchD
         },
       },
     },
-    h('summary', {
-      text: `${part.name} — ${part.construction === 'round' ? 'en rond' : 'à plat'}${
-        expandedPart ? ` · ${expandedPart.rows.length} rangs · ${expandedPart.startStitches} → ${expandedPart.endStitches} m` : ''
-      }`,
-    }),
+    h('summary', { text: partSummary(part), attrs: { 'data-part': String(index) } }),
     h(
       'div',
       { class: 'part-fields' },
       field('Nom', part.name, (value) => {
         part.name = value;
-        changed(container);
+        edited(container);
       }),
       field('Identifiant', part.id, (value) => {
         part.id = value;
@@ -489,17 +543,17 @@ function partBlock(pattern: Pattern, index: number, catalog: Map<string, StitchD
         { value: 'round', label: 'en rond' },
       ], (value) => {
         part.construction = value as 'flat' | 'round';
-        changed(container);
+        edited(container);
       }),
       field('Mailles de départ', part.startStitches === undefined ? '' : formatCount(part.startStitches), (value) => {
         if (value.trim() === '') delete part.startStitches;
         else part.startStitches = parseCount(value);
-        changed(container);
+        edited(container);
       }, 'vide = suite de la partie précédente'),
       field('Note', part.note ?? '', (value) => {
         if (value) part.note = value;
         else delete part.note;
-        changed(container);
+        edited(container);
       }),
       h(
         'div',
@@ -527,7 +581,7 @@ function partBlock(pattern: Pattern, index: number, catalog: Map<string, StitchD
 }
 
 export function render(container: HTMLElement): void {
-  const { stored, report } = state;
+  const { stored } = state;
   if (!stored) {
     container.replaceChildren(h('div', { class: 'empty' }, h('p', { text: 'Ouvrez ou créez un modèle.' })));
     return;
@@ -553,7 +607,7 @@ export function render(container: HTMLElement): void {
       }),
       field('Auteur', stored.meta.author ?? '', (value) => {
         stored.meta.author = value;
-        changed(container);
+        edited(container);
       }),
       selectField('Licence', stored.meta.license ?? '', [
         { value: '', label: 'non précisée' },
@@ -564,23 +618,23 @@ export function render(container: HTMLElement): void {
         { value: 'CC0-1.0', label: 'CC0 (domaine public)' },
       ], (value) => {
         stored.meta.license = value;
-        changed(container);
+        edited(container);
       }),
       field('Fil', stored.meta.yarn ?? '', (value) => {
         stored.meta.yarn = value;
-        changed(container);
+        edited(container);
       }),
       field('Aiguilles', stored.meta.needles ?? '', (value) => {
         stored.meta.needles = value;
-        changed(container);
+        edited(container);
       }),
       numberField('Échantillon : mailles / 10 cm', pattern.gauge?.stitches, (value) => {
         pattern.gauge = { rows: 30, ...pattern.gauge, stitches: value };
-        changed(container);
+        edited(container);
       }),
       numberField('Échantillon : rangs / 10 cm', pattern.gauge?.rows, (value) => {
         pattern.gauge = { stitches: 22, ...pattern.gauge, rows: value };
-        changed(container);
+        edited(container);
       }),
     ),
   );
@@ -656,11 +710,11 @@ export function render(container: HTMLElement): void {
             on: {
               change: (event) => {
                 pattern.variables![name] = parseCount((event.target as HTMLInputElement).value);
-                changed(container);
+                edited(container);
               },
             },
           }),
-          h('span', { class: 'muted', text: varValues[name] === undefined ? '' : `= ${varValues[name]}` }),
+          h('span', { class: 'muted', text: varValues[name] === undefined ? '' : `= ${varValues[name]}`, attrs: { 'data-var': name } }),
           iconButton('✕', `Supprimer ${name}`, () => {
             delete pattern.variables![name];
             changed(container);
@@ -682,14 +736,7 @@ export function render(container: HTMLElement): void {
     ),
   );
 
-  const validation = h(
-    'section',
-    { class: report?.ok ? 'alert alert--ok' : 'alert alert--error' },
-    h('strong', { text: report?.ok ? 'Comptes de mailles vérifiés' : `${report?.errors.length ?? 0} erreur(s)` }),
-    report && !report.ok
-      ? h('pre', { class: 'report', text: formatReport(report).split('\n').slice(0, 12).join('\n') })
-      : null,
-  );
+  const validation = validationBlock();
 
   const json = h('textarea', { class: 'json', attrs: { rows: 12, spellcheck: 'false' }, text: JSON.stringify(pattern, null, 2) });
 
