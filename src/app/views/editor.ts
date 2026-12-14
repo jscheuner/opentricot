@@ -20,7 +20,7 @@ import {
   type Section,
   type StitchDef,
 } from '../../engine/index.js';
-import { h, toast } from '../dom.js';
+import { afterPaint, h, loader, toast } from '../dom.js';
 import { recomputeNow, state } from '../state.js';
 import { savePattern } from '../store.js';
 
@@ -109,6 +109,26 @@ function iconButton(label: string, title: string, onClick: () => void, className
   return h('button', { class: `icon-btn ${className}`, text: label, title, attrs: { 'aria-label': title }, on: { click: onClick } });
 }
 
+/**
+ * Liste des points d'un menu de série : construite une fois par affichage,
+ * puis copiée dans un menu seulement quand on l'ouvre. Un grand modèle a des
+ * milliers de séries : y mettre toute la liste d'avance rendait l'éditeur
+ * très lent à s'ouvrir.
+ */
+let optionsTemplate: { catalog: Map<string, StitchDef>; fragment: DocumentFragment } | undefined;
+
+function fillStitchSelect(select: HTMLSelectElement, catalog: Map<string, StitchDef>, value: string): void {
+  if (select.dataset['full']) return;
+  if (optionsTemplate?.catalog !== catalog) {
+    const fragment = document.createDocumentFragment();
+    fragment.append(...stitchOptions(catalog));
+    optionsTemplate = { catalog, fragment };
+  }
+  select.replaceChildren(optionsTemplate.fragment.cloneNode(true));
+  select.value = value;
+  select.dataset['full'] = '1';
+}
+
 function stitchOptions(catalog: Map<string, StitchDef>): HTMLElement[] {
   const groups: Record<string, string> = {
     base: 'Points de base',
@@ -169,6 +189,9 @@ function motifRunRow(section: Section, index: number, container: HTMLElement): H
 function runRow(section: Section, index: number, catalog: Map<string, StitchDef>, container: HTMLElement): HTMLElement {
   const run = section.runs[index]!;
   if (run.motif !== undefined) return motifRunRow(section, index, container);
+  const current = run.stitch ?? 'k';
+  const def = catalog.get(current);
+  // Seulement le point choisi ; la liste complète arrive à l'ouverture du menu.
   const select = h(
     'select',
     {
@@ -180,9 +203,12 @@ function runRow(section: Section, index: number, catalog: Map<string, StitchDef>
         },
       },
     },
-    stitchOptions(catalog),
+    h('option', { text: def ? `${def.label} (${def.abbr || def.id})` : current, attrs: { value: current } }),
   );
-  select.value = run.stitch ?? 'k';
+  const fill = (): void => fillStitchSelect(select, catalog, current);
+  select.addEventListener('pointerdown', fill);
+  select.addEventListener('focus', fill);
+  select.addEventListener('keydown', fill);
 
   return h(
     'div',
@@ -392,12 +418,56 @@ function blankRow(): RowGroup {
   return { sections: [{ runs: [{ stitch: 'k', count: 1 }] }] };
 }
 
+/** Parties dépliées : elles le restent quand l'éditeur se redessine après une modification. */
+let openParts = { patternId: '', ids: new Set<string>() };
+
 function partBlock(pattern: Pattern, index: number, catalog: Map<string, StitchDef>, container: HTMLElement): HTMLElement {
   const part = pattern.parts[index]!;
   const expandedPart = state.expanded?.parts.find((p) => p.id === part.id);
-  return h(
+  const isOpen = openParts.ids.has(part.id);
+  // Les rangs d'une partie ne sont construits que lorsqu'on la déplie.
+  const rows = h('div', { class: 'part-rows' });
+  let filled = false;
+  const fillRows = (): void => {
+    if (filled) return;
+    filled = true;
+    rows.replaceChildren(
+      ...part.rows.map((_, rowIndex) => rowNodeBlock(part.rows, rowIndex, catalog, container, 0)),
+      h(
+        'div',
+        { class: 'row-add' },
+        h('button', { class: 'btn btn--small', text: '+ rang', on: { click: () => { part.rows.push(blankRow()); changed(container); } } }),
+        h('button', {
+          class: 'btn btn--small',
+          text: '+ répétition de rangs',
+          on: {
+            click: () => {
+              part.rows.push({ repeat: 2, var: 't', rows: [blankRow()] });
+              changed(container);
+            },
+          },
+        }),
+      ),
+    );
+  };
+  if (isOpen) fillRows();
+  const node = h(
     'details',
-    { class: 'part-edit', attrs: { open: index === 0 } },
+    {
+      class: 'part-edit',
+      attrs: { open: isOpen },
+      on: {
+        toggle: () => {
+          if (node.open) {
+            openParts.ids.add(part.id);
+            if (filled) return;
+            // Une grande partie peut prendre un moment : la pelote tourne en attendant.
+            rows.replaceChildren(loader('Ouverture de la partie…'));
+            afterPaint(fillRows);
+          } else openParts.ids.delete(part.id);
+        },
+      },
+    },
     h('summary', {
       text: `${part.name} — ${part.construction === 'round' ? 'en rond' : 'à plat'}${
         expandedPart ? ` · ${expandedPart.rows.length} rangs · ${expandedPart.startStitches} → ${expandedPart.endStitches} m` : ''
@@ -451,27 +521,9 @@ function partBlock(pattern: Pattern, index: number, catalog: Map<string, StitchD
         }, 'icon-btn--danger'),
       ),
     ),
-    h(
-      'div',
-      { class: 'part-rows' },
-      ...part.rows.map((_, rowIndex) => rowNodeBlock(part.rows, rowIndex, catalog, container, 0)),
-      h(
-        'div',
-        { class: 'row-add' },
-        h('button', { class: 'btn btn--small', text: '+ rang', on: { click: () => { part.rows.push(blankRow()); changed(container); } } }),
-        h('button', {
-          class: 'btn btn--small',
-          text: '+ répétition de rangs',
-          on: {
-            click: () => {
-              part.rows.push({ repeat: 2, var: 't', rows: [blankRow()] });
-              changed(container);
-            },
-          },
-        }),
-      ),
-    ),
+    rows,
   );
+  return node;
 }
 
 export function render(container: HTMLElement): void {
@@ -482,6 +534,10 @@ export function render(container: HTMLElement): void {
   }
   const pattern = stored.pattern;
   const catalog = stitchCatalog(pattern.stitches);
+  // Nouveau modèle ouvert : seule la première partie est dépliée.
+  if (openParts.patternId !== stored.id) {
+    openParts = { patternId: stored.id, ids: new Set(pattern.parts[0] ? [pattern.parts[0].id] : []) };
+  }
 
   const meta = h(
     'section',

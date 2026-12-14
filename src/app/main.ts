@@ -3,7 +3,7 @@
  * Tout tourne dans le navigateur ; aucun serveur n'est nécessaire.
  */
 
-import { h, toast } from './dom.js';
+import { afterPaint, h, loader, toast } from './dom.js';
 import { openPattern, saveOnExit, setSize, state, subscribe } from './state.js';
 import { getPattern, getProject, listProjects, prefs } from './store.js';
 import * as home from './views/home.js';
@@ -171,6 +171,11 @@ function themeButton(): HTMLElement {
   );
 }
 
+/** Vues dont la construction peut prendre du temps sur un grand modèle. */
+const SLOW_VIEWS = new Set(['editeur', 'diagramme']);
+let lastRoute = '';
+let renderToken = 0;
+
 function renderRoute(): void {
   const route = currentRoute();
   document.body.dataset['view'] = route.id;
@@ -188,6 +193,19 @@ function renderRoute(): void {
     return;
   }
   if (route.id !== 'suivi') follow.releaseWakeLock();
+  const arriving = lastRoute !== route.id;
+  lastRoute = route.id;
+  if (arriving && SLOW_VIEWS.has(route.id)) {
+    // Vue longue à construire : la pelote d'abord, puis la vue une fois l'écran dessiné.
+    const token = ++renderToken;
+    view.replaceChildren(loader(route.id === 'editeur' ? 'Ouverture de l’éditeur…' : 'Dessin du diagramme…'));
+    renderNav();
+    afterPaint(() => {
+      if (token === renderToken) route.render(view);
+    });
+    return;
+  }
+  renderToken++;
   route.render(view);
   renderNav();
 }
