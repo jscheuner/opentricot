@@ -1,9 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="OpenTricot">
-  <rect width="64" height="64" rx="12" fill="#2e3036" />
-  <g fill="none" stroke="#e3a21a" stroke-width="4" stroke-linecap="round">
-    <path d="M14 44c0-10 4-16 9-16s9 6 9 16" />
-    <path d="M32 44c0-10 4-16 9-16s9 6 9 16" />
-    <path d="M14 28c0-10 4-16 9-16s9 6 9 16" />
-    <path d="M32 28c0-10 4-16 9-16s9 6 9 16" />
+  <!-- Logo OpenTricot : une pelote et deux aiguilles (même dessin pour l'application et le module Odoo). -->
+  <rect width="64" height="64" rx="14" fill="#2e3036"/>
+  <!-- Deux aiguilles plantées dans la pelote, croisées -->
+  <g stroke-linecap="round">
+    <line x1="13" y1="9" x2="37" y2="39" stroke="#f2f1ee" stroke-width="3.2"/>
+    <line x1="51" y1="9" x2="27" y2="39" stroke="#f2f1ee" stroke-width="3.2"/>
   </g>
+  <circle cx="13" cy="9" r="3.6" fill="#f2f1ee"/>
+  <circle cx="51" cy="9" r="3.6" fill="#f2f1ee"/>
+  <!-- La pelote -->
+  <circle cx="32" cy="38" r="17" fill="#e3a21a"/>
+  <clipPath id="pelote"><circle cx="32" cy="38" r="17"/></clipPath>
+  <g clip-path="url(#pelote)" fill="none" stroke="#8a5a00" stroke-width="2" stroke-linecap="round" opacity=".75">
+    <path d="M16 26c10 2 24 12 30 26"/>
+    <path d="M14 33c10 1 22 9 26 22"/>
+    <path d="M18 21c11 3 25 14 31 24"/>
+    <path d="M44 23c-12 3-24 14-28 28"/>
+    <path d="M49 31c-11 1-21 10-24 23"/>
+  </g>
+  <!-- Le fil qui s'échappe -->
+  <path d="M46 48c5 3 6 7 3 9s-8 1-10 4" fill="none" stroke="#e3a21a" stroke-width="2.6" stroke-linecap="round"/>
 </svg>
