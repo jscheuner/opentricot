@@ -16,7 +16,6 @@ import {
 import { download, h, pickFile, toast } from '../dom.js';
 import { openPattern, state } from '../state.js';
 import { sync } from '../sync.js';
-import { accountBlock } from './account.js';
 import { icon } from '../icons.js';
 import { countUpdates } from './library.js';
 import {
@@ -301,7 +300,6 @@ export function render(container: HTMLElement): void {
     ))]),
     h('section', { class: 'block', attrs: { id: 'mes-modeles' } }, h('h2', { text: 'Mes modèles' }), h('div', { class: 'cards', attrs: { id: 'patterns' } }, h('p', { class: 'muted', text: 'Chargement…' }))),
     h('section', { class: 'block' }, h('h2', { text: 'Tricots en cours' }), h('div', { class: 'cards', attrs: { id: 'projects' } })),
-    accountBlock(),
   );
 
   void (async () => {

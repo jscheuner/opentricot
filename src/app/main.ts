@@ -13,7 +13,8 @@ import * as chart from './views/chart.js';
 import * as editor from './views/editor.js';
 import * as library from './views/library.js';
 import { openPrintView } from './print.js';
-import { onSyncChange, startSync, sync, syncNow } from './sync.js';
+import { onSyncChange, startSync, sync } from './sync.js';
+import { openAccountDialog } from './views/account.js';
 import { icon, type IconName } from './icons.js';
 
 interface Route {
@@ -100,23 +101,24 @@ function renderNav(): void {
 }
 
 /**
- * Témoin de synchronisation (seulement avec un compte) : on voit d'un coup
+ * Bouton du compte, en haut à droite : ouvre la fenêtre de connexion. Avec un
+ * compte, il porte aussi le témoin de synchronisation : on voit d'un coup
  * d'œil, pendant le suivi, que la dernière maille est bien partie.
- * Le toucher synchronise tout de suite.
  */
-function syncButton(): HTMLElement | string {
-  if (!sync.account) return '';
+function syncButton(): HTMLElement {
+  const signedIn = !!sync.account;
   const button = h(
     'button',
     {
-      class: 'btn icon-btn sync-btn',
-      attrs: { id: 'sync-badge' },
-      on: { click: () => void syncNow() },
+      class: `btn icon-btn account-btn${signedIn ? ' sync-btn' : ''}`,
+      attrs: signedIn ? { id: 'sync-badge' } : { 'aria-label': 'Se connecter (facultatif)' },
+      title: signedIn ? '' : 'Se connecter ou créer un compte (facultatif)',
+      on: { click: () => openAccountDialog() },
     },
-    icon('cloud'),
-    h('span', { class: 'sync-dot', attrs: { 'aria-hidden': 'true' } }),
+    icon('user'),
+    signedIn ? h('span', { class: 'sync-dot', attrs: { 'aria-hidden': 'true' } }) : null,
   );
-  paintSync(button);
+  if (signedIn) paintSync(button);
   return button;
 }
 
@@ -136,8 +138,9 @@ function paintSync(button: HTMLElement): void {
   const dot = button.querySelector('.sync-dot');
   if (dot) dot.textContent = mark;
   button.dataset['status'] = sync.status;
-  button.title = `${label} (toucher pour synchroniser)`;
-  button.setAttribute('aria-label', label);
+  const who = sync.account ? `${sync.account.name} · ` : '';
+  button.title = `${who}${label} (toucher pour le compte)`;
+  button.setAttribute('aria-label', `Compte : ${who}${label}`);
 }
 
 /** Thème clair par défaut ; le sombre se choisit ici et reste mémorisé. */
@@ -203,7 +206,7 @@ async function restoreLast(): Promise<void> {
 
 function registerServiceWorker(): void {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  navigator.serviceWorker.register('sw.js').catch(() => {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {
     /* le mode hors ligne n'est pas disponible, l'application fonctionne quand même */
   });
 }

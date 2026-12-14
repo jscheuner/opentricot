@@ -342,6 +342,20 @@ function counters(row: ExpandedRow): HTMLElement {
             },
           },
         }),
+        h('button', {
+          class: 'chip-btn chip-del',
+          text: '×',
+          title: `Supprimer le compteur « ${counter.label} »`,
+          attrs: { 'aria-label': `Supprimer le compteur ${counter.label}` },
+          on: {
+            click: () => {
+              if (!confirm(`Supprimer le compteur « ${counter.label} » (valeur ${counter.value}) ?`)) return;
+              project.counters = project.counters.filter((c) => c.id !== counter.id);
+              touchProject();
+              render(document.querySelector('#view')!);
+            },
+          },
+        }),
       ),
     );
   }

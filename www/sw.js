@@ -1,7 +1,7 @@
 /* Service worker : OpenTricot doit fonctionner hors ligne, y compris la
    première fois qu'on ouvre un modèle dans le train. */
 
-const CACHE = 'opentricot-v7';
+const CACHE = 'opentricot-v8';
 const SHELL = [
   './',
   './index.html',
@@ -16,7 +16,11 @@ const SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()),
+    // `reload` : jamais une copie périmée du cache HTTP dans la nouvelle version.
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
   );
 });
 
@@ -33,18 +37,19 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
 
+  // Réseau d'abord : en ligne, toujours la version publiée (page, styles et
+  // scripts de la même version) ; hors ligne, la dernière copie enregistrée.
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            void caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached ?? caches.match('./index.html'));
-      return cached ?? network;
-    }),
+    fetch(request, { cache: 'no-cache' })
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          void caches.open(CACHE).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(request).then((cached) => cached ?? (request.mode === 'navigate' ? caches.match('./index.html') : Response.error())),
+      ),
   );
 });

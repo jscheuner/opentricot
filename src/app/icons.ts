@@ -20,6 +20,10 @@ const PATHS = {
   library: '<path d="M5 4h3v16H5z"/><path d="M10 4h3v16h-3z"/><path d="m15.2 5.2 2.9-.8 3.4 15.4-2.9.8z"/><path d="M3 20h18"/>',
   // PDF : une imprimante.
   print: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v6H7z"/>',
+  // Compte : une silhouette.
+  user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.6-3.9 3.4-6 7-6s6.4 2.1 7 6"/>',
+  // Fermer : une croix.
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
   // Compte synchronisé : un nuage.
   cloud: '<path d="M7.5 18h9a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 6.6 11.3 3.4 3.4 0 0 0 7.5 18z"/>',
   // Thème : lune et soleil.

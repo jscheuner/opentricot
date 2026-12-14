@@ -108,11 +108,21 @@ async function device(browser, name) {
   };
   const projectLine = () =>
     evaluate(`[...document.querySelectorAll('.card--project .card-meta')].map((n) => n.textContent).join(' | ')`);
+  // Le compte se gère dans une fenêtre ouverte par le bouton de profil du bandeau.
+  const openAccount = async () => {
+    await waitFor(`!!document.querySelector('.account-btn')`, 'le bouton du compte');
+    await evaluate(`document.querySelector('.account-btn').click()`);
+    await waitFor(`!!document.querySelector('dialog.dialog[open]')`, 'la fenêtre du compte');
+  };
+  const closeAccount = () => evaluate(`document.querySelector('dialog.dialog')?.close()`);
+  const signedIn = `!!document.querySelector('#sync-badge')`;
   const syncAndWait = async () => {
+    await openAccount();
     await click('Synchroniser maintenant');
     await waitFor(`/Synchronisé à/.test(document.body.innerText) && !/Synchronisation en cours/.test(document.body.innerText)`, 'la synchronisation');
+    await closeAccount();
   };
-  return { page, evaluate, waitFor, text, click, fill, goto, projectLine, syncAndWait };
+  return { page, evaluate, waitFor, text, click, fill, goto, projectLine, syncAndWait, openAccount, closeAccount, signedIn };
 }
 
 const profile = await mkdtemp(join(tmpdir(), 'opentricot-sync-'));
@@ -142,12 +152,13 @@ try {
 
   // A : création du compte
   await A.goto('#/accueil');
+  await A.openAccount();
   await A.click('Créer un compte');
   await A.fill('Nom', 'Essai synchronisation');
   await A.fill('E-mail', email);
   await A.fill('Mot de passe', password);
   await A.click('Créer mon compte');
-  await A.waitFor(`/Connecté :/.test(document.body.innerText)`, 'la connexion');
+  await A.waitFor(A.signedIn, 'la connexion');
   step(`compte créé et connecté sur A (${email})`);
 
   // A : envoi au compte du tricot commencé avant la connexion
@@ -181,10 +192,11 @@ try {
 
   // B : connexion au même compte, le tricot arrive
   await B.goto('#/accueil');
+  await B.openAccount();
   await B.fill('E-mail', email);
   await B.fill('Mot de passe', password);
   await B.click('Se connecter');
-  await B.waitFor(`/Connecté :/.test(document.body.innerText)`, 'la connexion');
+  await B.waitFor(B.signedIn, 'la connexion');
   await B.waitFor(`document.querySelectorAll('.card--project').length > 0`, 'le tricot de A');
   const onB = await B.projectLine();
   if (onB !== onA) throw new Error(`B voit « ${onB} », A avait « ${onA} »`);
@@ -231,8 +243,9 @@ try {
   step('la suppression faite sur A se propage à B');
 
   // Déconnexion : les données restent sur l'appareil
+  await B.openAccount();
   await B.click('Se déconnecter');
-  await B.waitFor(`/Se connecter/.test(document.body.innerText)`, 'la déconnexion');
+  await B.waitFor(`!(${B.signedIn})`, 'la déconnexion');
   await B.waitFor(`/Écharpe/.test(document.body.innerText)`, 'le modèle encore là');
   step('après déconnexion, le modèle reste sur B');
 

@@ -1,9 +1,11 @@
 /**
- * Bloc « Compte et synchronisation » de l'accueil. Entièrement facultatif :
- * sans compte, l'application fonctionne de la même façon, hors ligne.
+ * Fenêtre « Compte et synchronisation », ouverte par le bouton de profil du
+ * bandeau. Entièrement facultatif : sans compte, l'application fonctionne de
+ * la même façon, hors ligne.
  */
 
 import { h, toast } from '../dom.js';
+import { icon } from '../icons.js';
 import {
   apiUrl,
   defaultApiUrl,
@@ -70,7 +72,10 @@ function connected(): HTMLElement {
         title: 'Vos modèles et tricots restent sur cet appareil',
         on: {
           click: () =>
-            void logout().then(() => toast('Déconnecté. Vos données restent sur cet appareil.')),
+            void logout().then(() => {
+              closeAccountDialog();
+              toast('Déconnecté. Vos données restent sur cet appareil.');
+            }),
         },
       }),
     ),
@@ -112,7 +117,10 @@ function form(): HTMLElement {
               ? signup(name.value.trim(), email.value.trim(), password.value)
               : login(email.value.trim(), password.value);
           done
-            .then(() => toast(mode === 'signup' ? 'Compte créé : synchronisation activée.' : 'Connecté : synchronisation activée.'))
+            .then(() => {
+              closeAccountDialog();
+              toast(mode === 'signup' ? 'Compte créé : synchronisation activée.' : 'Connecté : synchronisation activée.');
+            })
             .catch((error: Error) => {
               message.textContent = error.message;
               submit.disabled = false;
@@ -134,7 +142,7 @@ function form(): HTMLElement {
     h(
       'details',
       { class: 'account-advanced' },
-      h('summary', { text: 'Serveur' }),
+      h('summary', { text: 'Paramètres avancés' }),
       field('Adresse du serveur (Odoo avec le module tricot)', server),
     ),
     message,
@@ -158,22 +166,58 @@ function form(): HTMLElement {
   return node;
 }
 
-/** Le bloc complet ; il se redessine seul quand l'état du compte change. */
-export function accountBlock(): HTMLElement {
-  const section = h('section', { class: 'block', attrs: { id: 'compte' } });
+/** Le contenu de la fenêtre ; il se redessine seul quand l'état du compte change. */
+function accountContent(): HTMLElement {
+  const body = h('div', { class: 'dialog-body' });
   const draw = (): void => {
-    if (!section.isConnected && section.childElementCount > 0) {
+    if (!body.isConnected && body.childElementCount > 0) {
       stop();
       return;
     }
     // Pendant la saisie, on ne remplace pas le formulaire sous les doigts.
-    if (!sync.account && section.querySelector('form')) return;
-    section.replaceChildren(
-      h('h2', { text: 'Compte et synchronisation' }),
-      sync.account ? connected() : form(),
-    );
+    if (!sync.account && body.querySelector('form')) return;
+    body.replaceChildren(sync.account ? connected() : form());
   };
   const stop = onSyncChange(draw);
   draw();
-  return section;
+  return body;
+}
+
+let dialog: HTMLDialogElement | undefined;
+
+export function closeAccountDialog(): void {
+  dialog?.close();
+}
+
+/** Ouvre la fenêtre du compte (connexion, inscription, ou état de la synchronisation). */
+export function openAccountDialog(): void {
+  dialog?.remove();
+  mode = 'login';
+  const node = h(
+    'dialog',
+    { class: 'dialog', attrs: { 'aria-labelledby': 'dialog-compte-titre' } },
+    h(
+      'header',
+      { class: 'dialog-head' },
+      h('h2', { text: 'Compte et synchronisation', attrs: { id: 'dialog-compte-titre' } }),
+      h(
+        'button',
+        {
+          class: 'icon-btn dialog-close',
+          attrs: { type: 'button', 'aria-label': 'Fermer' },
+          on: { click: () => node.close() },
+        },
+        icon('close'),
+      ),
+    ),
+    accountContent(),
+  );
+  // Toucher le fond grisé ferme la fenêtre (Échap aussi, nativement).
+  node.addEventListener('click', (event) => {
+    if (event.target === node) node.close();
+  });
+  node.addEventListener('close', () => node.remove());
+  document.body.appendChild(node);
+  dialog = node;
+  node.showModal();
 }
