@@ -7,3 +7,4 @@ www/schema/
 .DS_Store
 modeles-perso/
 odoo/.env
+odoo/production/.env

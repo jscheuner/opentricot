@@ -33,25 +33,64 @@ import { icon } from '../icons.js';
 import { setPosition, setStep, state, touchProject } from '../state.js';
 
 let wakeLock: WakeLockSentinel | undefined;
+/** La personne veut l'écran allumé : on le redemande au retour sur l'onglet. */
+let wakeWanted = false;
 let keysBound = false;
 
-/** Écran maintenu allumé pendant le tricot. */
-async function toggleWakeLock(): Promise<boolean> {
-  if (wakeLock) {
-    await wakeLock.release().catch(() => undefined);
-    wakeLock = undefined;
+/** Le bouton « écran » reflète l'état réel du verrou, même s'il saute tout seul. */
+function paintWake(): void {
+  const on = !!wakeLock && !wakeLock.released;
+  document.querySelectorAll<HTMLButtonElement>('.wake-btn').forEach((button) => {
+    button.classList.toggle('wake-btn--on', on);
+    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+    button.replaceChildren(icon(on ? 'sun' : 'moon'), h('span', { text: on ? 'Écran allumé' : 'Écran' }));
+    button.title = on
+      ? 'L’écran reste allumé pendant le suivi. Toucher pour le laisser s’éteindre.'
+      : 'Garder l’écran allumé pendant le suivi';
+  });
+}
+
+async function requestWakeLock(): Promise<boolean> {
+  if (!('wakeLock' in navigator)) {
+    toast(
+      location.protocol === 'https:' || location.hostname === 'localhost'
+        ? 'Ce navigateur ne permet pas de garder l’écran allumé.'
+        : 'Garder l’écran allumé ne marche qu’en https (par ex. opentricot.org), pas sur une adresse locale en http.',
+      'error',
+    );
     return false;
   }
   try {
-    wakeLock = await navigator.wakeLock?.request('screen');
-    return !!wakeLock;
+    wakeLock = await navigator.wakeLock.request('screen');
+    // Le système le relâche quand on change d'onglet ou que la batterie est faible.
+    wakeLock.addEventListener('release', paintWake);
+    return true;
   } catch {
-    toast('Cet appareil ne permet pas de garder l’écran allumé.', 'error');
+    toast('Cet appareil refuse de garder l’écran allumé (batterie faible ?).', 'error');
     return false;
   }
 }
 
+/** Écran maintenu allumé pendant le tricot. */
+async function toggleWakeLock(): Promise<void> {
+  if (wakeLock && !wakeLock.released) {
+    wakeWanted = false;
+    await wakeLock.release().catch(() => undefined);
+    wakeLock = undefined;
+  } else {
+    wakeWanted = await requestWakeLock();
+  }
+  paintWake();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && wakeWanted && (!wakeLock || wakeLock.released) && location.hash.startsWith('#/suivi')) {
+    void requestWakeLock().then(paintWake);
+  }
+});
+
 export function releaseWakeLock(): void {
+  wakeWanted = false;
   void wakeLock?.release().catch(() => undefined);
   wakeLock = undefined;
 }
@@ -113,8 +152,11 @@ function placeTip(tip: HTMLElement, cell: HTMLElement, chart: HTMLElement, scrol
   const ht = tip.offsetHeight;
   const centre = r.left + r.width / 2;
   const left = Math.max(8, Math.min(centre - w / 2, innerWidth - w - 8));
-  // Au-dessus du carré comme sur le diagramme ; dessous s'il n'y a pas la place.
-  let top = r.top - ht - 10;
+  // Au-dessus du carré comme sur le diagramme, mais sans cacher le compteur
+  // d'une série résumée (« 1 / 36 ») ; dessous s'il n'y a pas la place.
+  const series = cell.closest<HTMLElement>('.grp');
+  const above = series ? Math.min(r.top, series.getBoundingClientRect().top) : r.top;
+  let top = above - ht - 8;
   const below = top < down.top;
   if (below) top = r.bottom + 10;
   tip.style.left = `${left}px`;
@@ -364,18 +406,8 @@ export function render(container: HTMLElement): void {
         { class: 'fs-head-top' },
         h('span', { class: 'fs-part', text: part.name }),
         h('button', {
-          class: 'btn btn--ghost',
-          text: wakeLock ? '☀ écran allumé' : '☾ écran',
-          attrs: { 'aria-pressed': wakeLock ? 'true' : 'false' },
-          on: {
-            click: (event) => {
-              void toggleWakeLock().then((on) => {
-                const button = event.currentTarget as HTMLButtonElement;
-                button.textContent = on ? '☀ écran allumé' : '☾ écran';
-                button.setAttribute('aria-pressed', on ? 'true' : 'false');
-              });
-            },
-          },
+          class: 'btn btn--ghost wake-btn',
+          on: { click: () => void toggleWakeLock() },
         }),
       ),
       info.finished
@@ -394,6 +426,8 @@ export function render(container: HTMLElement): void {
       }),
     ),
   );
+
+  paintWake();
 
   // --- contrôle visuel (zone défilante) -----------------------------------
   const scroll = h('div', { class: 'fs-scroll' });

@@ -1,0 +1,20 @@
+# https automatique (Let's Encrypt) pour l'API du compte OpenTricot.
+# Le domaine vient de API_DOMAIN (.env), par défaut api.opentricot.org.
+{$API_DOMAIN} {
+	encode gzip
+
+	# Le gestionnaire de bases d'Odoo n'est jamais exposé.
+	@manager path /web/database/*
+	respond @manager 404
+
+	# Notifications en direct de l'interface Odoo (processus séparé).
+	reverse_proxy /websocket* odoo:8072
+	reverse_proxy odoo:8069
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

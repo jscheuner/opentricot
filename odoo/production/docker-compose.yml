@@ -1,0 +1,96 @@
+# OpenTricot — serveur du compte en production : Odoo 20 Community et
+# PostgreSQL pour https://api.opentricot.org.
+#
+# Le https est fait par un proxy devant : Apache existant (voir apache/), ou
+# Caddy fourni ici (`docker compose --profile caddy up -d`) s'il n'y en a pas.
+#
+# Installation et mises à jour : voir README.md (même dossier).
+# Les secrets viennent de .env (non versionné, voir .env.exemple).
+name: opentricot-prod
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copier .env.exemple en .env}
+      POSTGRES_DB: postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+    # Pas de port publié : la base n'est joignable que par Odoo.
+
+  odoo:
+    image: odoo:20
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: ${POSTGRES_PASSWORD}
+      ODOO_ADMIN_PASSWORD: ${ODOO_ADMIN_PASSWORD:?Copier .env.exemple en .env}
+      ODOO_DB: ${ODOO_DB:-opentricot}
+      ODOO_WORKERS: ${ODOO_WORKERS:-2}
+      ODOO_RC: /tmp/odoo.conf
+    # Configuration de production écrite au démarrage (le mot de passe maître
+    # reste dans .env) : une seule base, gestionnaire de bases fermé,
+    # derrière le proxy https, plusieurs processus.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        {
+          cat /etc/odoo/odoo.conf
+          echo "admin_passwd = $$ODOO_ADMIN_PASSWORD"
+          echo "db_name = $$ODOO_DB"
+          echo "dbfilter = ^$$ODOO_DB$$"
+          echo "list_db = False"
+          echo "proxy_mode = True"
+          echo "without_demo = all"
+          echo "workers = $$ODOO_WORKERS"
+          echo "max_cron_threads = 1"
+          echo "limit_memory_soft = 671088640"
+          echo "limit_memory_hard = 805306368"
+          echo "limit_time_cpu = 120"
+          echo "limit_time_real = 240"
+          echo "log_level = info"
+        } > /tmp/odoo.conf
+        exec /entrypoint.sh odoo "$$@"
+      - odoo
+    volumes:
+      - odoo-data:/var/lib/odoo
+      - ../addons:/mnt/extra-addons:ro
+    ports:
+      # Pour le proxy https du réseau local (Apache) : HTTP et websocket.
+      # ODOO_BIND = adresse de la VM sur le réseau local (jamais la box).
+      - "${ODOO_BIND:-127.0.0.1}:8069:8069"
+      - "${ODOO_BIND:-127.0.0.1}:8072:8072"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    profiles: [caddy]
+    depends_on:
+      - odoo
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-api.opentricot.org}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  odoo-data:
+  caddy-data:
+  caddy-config:

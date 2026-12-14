@@ -673,3 +673,10 @@ body[data-view="suivi"] .view {
   display: inline-block; margin-left: .5rem; padding: .05rem .55rem; border-radius: 999px; vertical-align: .1em;
   background: var(--saffron); color: var(--saffron-ink); font-size: .78rem; font-weight: 700;
 }
+
+/* Bouton « écran » du suivi : allumé = pastille safran + soleil + libellé. */
+.wake-btn { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.wake-btn .icon { width: 18px; height: 18px; flex: none; }
+.wake-btn--on, .wake-btn--on:hover {
+  background: var(--saffron); color: var(--saffron-ink); border-color: var(--saffron); font-weight: 700;
+}
