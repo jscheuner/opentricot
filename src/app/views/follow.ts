@@ -23,6 +23,8 @@ import {
   type CompactSlot,
   type ExpandedRow,
   randomId,
+  stitchAt,
+  stitchInstruction,
   type Step,
 } from '../../engine/index.js';
 import { getShow, slotContent } from '../chart-cells.js';
@@ -76,6 +78,49 @@ function bindKeys(): void {
       step(-1);
     }
   });
+}
+
+/**
+ * Infobulle de la maille en cours, la même que celle du diagramme, posée
+ * d'office sur le carré entouré après chaque +1 / −1 (maille, groupe ou rang).
+ * Elle suit le carré quand on fait défiler et disparaît s'il sort de la vue.
+ */
+function currentTip(row: ExpandedRow, cursor: number): HTMLElement | undefined {
+  const found = stitchAt(row, cursor);
+  if (!found) return undefined;
+  const name = found.section.name;
+  return h(
+    'div',
+    { class: 'tip tip--follow', attrs: { role: 'status', 'aria-live': 'polite' } },
+    h('b', { text: `Maille ${cursor + 1}${name ? ` · ${name}` : ''}` }),
+    h('br'),
+    h('span', { text: stitchInstruction(found.section, found.run) }),
+  );
+}
+
+function placeTip(tip: HTMLElement, cell: HTMLElement, chart: HTMLElement, scroll: HTMLElement): void {
+  const r = cell.getBoundingClientRect();
+  const across = chart.getBoundingClientRect();
+  const down = scroll.getBoundingClientRect();
+  const visible =
+    r.right > across.left && r.left < across.right && r.bottom > down.top && r.top < down.bottom;
+  if (!visible) {
+    tip.style.display = 'none';
+    return;
+  }
+  tip.style.display = 'block';
+  const w = tip.offsetWidth;
+  const ht = tip.offsetHeight;
+  const centre = r.left + r.width / 2;
+  const left = Math.max(8, Math.min(centre - w / 2, innerWidth - w - 8));
+  // Au-dessus du carré comme sur le diagramme ; dessous s'il n'y a pas la place.
+  let top = r.top - ht - 10;
+  const below = top < down.top;
+  if (below) top = r.bottom + 10;
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+  tip.style.setProperty('--arrow', `${Math.max(12, Math.min(centre - left, w - 12))}px`);
+  tip.classList.toggle('tip--below', below);
 }
 
 /** La section (de gauche à droite) qui contient la maille `cursor`. */
@@ -480,5 +525,17 @@ export function render(container: HTMLElement): void {
     const c = cur.getBoundingClientRect();
     const box = chart.getBoundingClientRect();
     chart.scrollLeft += c.left - box.left - box.width / 2 + 35;
+
+    if (info.finished) return;
+    const tip = currentTip(row, cursor);
+    if (!tip) return;
+    container.appendChild(tip);
+    const place = (): void => {
+      if (tip.isConnected) placeTip(tip, cur, chart, scroll);
+    };
+    place();
+    chart.addEventListener('scroll', place, { passive: true });
+    scroll.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place, { passive: true, once: true });
   });
 }

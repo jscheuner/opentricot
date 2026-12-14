@@ -453,6 +453,8 @@ export interface LibraryItem {
   sizes: string;
   tags: string[];
   modified: string;
+  /** Pour ses propres modèles : copie d'un modèle de quelqu'un d'autre (titre — auteur). */
+  copyOf?: string;
   /** Pour ses propres modèles : où en est la publication. */
   state?: LibraryState;
   stateLabel?: string;
@@ -464,9 +466,9 @@ export interface Library {
   public: LibraryItem[];
 }
 
-export async function fetchLibrary(): Promise<Library> {
+export async function fetchLibrary(options: { sync?: boolean } = {}): Promise<Library> {
   // Ses derniers modèles doivent être sur le serveur pour apparaître dans « Mes modèles ».
-  if (sync.account) await syncNow().catch(() => undefined);
+  if (sync.account && options.sync !== false) await syncNow().catch(() => undefined);
   return call<Library>('bibliotheque');
 }
 

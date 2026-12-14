@@ -26,6 +26,15 @@ export interface Tombstone {
 }
 
 /** `a` est-il strictement plus récent que `b` ? Une date absente est la plus ancienne. */
+/**
+ * L'auteur a-t-il publié une version plus récente que la copie ?
+ * `published` : date de la version actuellement dans la bibliothèque.
+ */
+export function hasNewerVersion(meta: { copiedFrom?: { modified: string } } | undefined, published: string | undefined): boolean {
+  const copied = meta?.copiedFrom?.modified;
+  return !!copied && isNewer(published, copied);
+}
+
 export function isNewer(a: string | undefined, b: string | undefined): boolean {
   if (!a) return false;
   if (!b) return true;

@@ -11,12 +11,14 @@ import {
   validatePattern,
   writeTricot,
   type Project,
+  type TricotFile,
 } from '../../engine/index.js';
 import { download, h, pickFile, toast } from '../dom.js';
 import { openPattern, state } from '../state.js';
 import { sync } from '../sync.js';
 import { accountBlock } from './account.js';
 import { icon } from '../icons.js';
+import { countUpdates } from './library.js';
 import {
   deletePattern,
   deleteProject,
@@ -36,8 +38,13 @@ function go(route: string): void {
   location.hash = route;
 }
 
-export async function importBytes(bytes: Uint8Array, filename: string): Promise<void> {
+export async function importBytes(
+  bytes: Uint8Array,
+  filename: string,
+  adjust?: (read: TricotFile) => void,
+): Promise<void> {
   const read = await readTricotOrJson(bytes);
+  adjust?.(read);
   const report = validatePattern(read.pattern);
   const stored = await savePattern({
     id: read.pattern.id,
@@ -101,6 +108,9 @@ function patternCard(stored: StoredPattern, projects: Project[], refresh: () => 
       class: 'card-meta',
       text: [sizes, stored.meta.author, stored.meta.license].filter(Boolean).join(' — '),
     }),
+    stored.meta.copiedFrom
+      ? h('p', { class: 'card-origin', text: 'Copie d’un modèle de la bibliothèque' })
+      : null,
     h('p', {
       class: report.ok ? 'badge badge--ok' : 'badge badge--error',
       text: report.ok
@@ -266,7 +276,7 @@ export function render(container: HTMLElement): void {
       h(
         'span',
         {},
-        h('b', { text: 'Bibliothèque en ligne' }),
+        h('b', { text: 'Bibliothèque en ligne' }, h('span', { class: 'lib-updates', attrs: { id: 'lib-updates' } })),
         h('span', {
           text: sync.account
             ? 'Vos modèles en ligne et les modèles partagés par la communauté.'
@@ -296,6 +306,7 @@ export function render(container: HTMLElement): void {
 
   void (async () => {
     const [patterns, projects] = await Promise.all([listPatterns(), listProjects()]);
+    void showUpdates(container, patterns);
     // L'utilisateur a pu changer d'écran pendant la lecture du stockage.
     const patternsNode = container.querySelector('#patterns');
     const projectsNode = container.querySelector('#projects');
@@ -324,6 +335,14 @@ export function render(container: HTMLElement): void {
         : [h('p', { class: 'muted', text: 'Aucun tricot en cours.' })]),
     );
   })();
+}
+
+/** Nouvelles versions des modèles copiés depuis la bibliothèque (s'il y en a). */
+async function showUpdates(container: HTMLElement, patterns: StoredPattern[]): Promise<void> {
+  if (!patterns.some((p) => p.meta.copiedFrom)) return; // rien à vérifier : aucun appel réseau
+  const count = await countUpdates(patterns).catch(() => 0);
+  const node = container.querySelector('#lib-updates');
+  if (node && count) node.textContent = count > 1 ? `${count} nouvelles versions` : 'Nouvelle version';
 }
 
 /** Repart de zéro : on peut tricoter deux fois le même modèle. */

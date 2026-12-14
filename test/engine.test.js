@@ -455,3 +455,11 @@ test('explications : morceaux faits, en cours, et répétition', () => {
   const start = T.rowSegments(row, 0);
   assert.equal(start.some((s) => s.state === 'done'), false, 'à la première maille, rien n’est fait');
 });
+
+test('bibliothèque : nouvelle version de l’auteur pour une copie', () => {
+  const copy = { copiedFrom: { modified: '2026-12-13T10:00:00.000Z' } };
+  assert.equal(T.hasNewerVersion(copy, '2026-12-13T11:00:00.000Z'), true);
+  assert.equal(T.hasNewerVersion(copy, '2026-12-13T10:00:00.000Z'), false);
+  assert.equal(T.hasNewerVersion(copy, undefined), false);
+  assert.equal(T.hasNewerVersion({}, '2026-12-13T11:00:00.000Z'), false, 'pas une copie : rien à signaler');
+});

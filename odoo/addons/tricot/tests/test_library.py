@@ -1,4 +1,7 @@
+import base64
+import io
 import json
+import zipfile
 
 from odoo.exceptions import AccessError
 from odoo.tests import HttpCase, tagged
@@ -6,6 +9,17 @@ from odoo.tests import HttpCase, tagged
 from .test_sync import T1, T2, tricot_file
 
 ORIGIN = 'http://localhost:8137'
+
+
+def copy_file(uid, title, copied_from=None):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as archive:
+        archive.writestr('pattern.json', json.dumps({'id': uid, 'title': title, 'schemaVersion': '0.2.0'}))
+        meta = {'author': 'Test'}
+        if copied_from:
+            meta['copiedFrom'] = copied_from
+        archive.writestr('meta.json', json.dumps(meta))
+    return base64.b64encode(buf.getvalue()).decode()
 
 
 @tagged('post_install', '-at_install')
@@ -80,3 +94,30 @@ class TestTricotLibrary(HttpCase):
         ]})
         self.assertEqual(self.public.moderation_state, 'pending')
         self.assertEqual(self.call('bibliotheque').json()['public'], [])
+
+    def test_copies_cannot_be_republished(self):
+        self.public.action_approve()
+        Sync = self.env['tricot.sync']
+        # Bob ouvre le modèle public : sa copie porte « copiedFrom ».
+        Sync.with_user(self.bob).sync({'patterns': [{
+            'id': 'pull-public', 'modified': T2,
+            'file': copy_file('pull-public', 'Pull public', {'title': 'Pull public', 'author': 'Test', 'modified': T1}),
+        }]})
+        copy = self.env['tricot.pattern'].search([('pattern_uid', '=', 'pull-public'), ('owner_id', '=', self.bob.id)])
+        self.assertEqual(copy.copied_from, 'Pull public — Test')
+        self.assertNotEqual(copy, self.public, "la copie est un enregistrement de Bob, l'original reste à Alice")
+
+        self.login(self.bob)
+        mine = self.call('bibliotheque').json()['mine']
+        self.assertEqual([m['copyOf'] for m in mine], ['Pull public — Test'])
+        refused = self.call(f'bibliotheque/{copy.id}/publier', {'publish': True})
+        self.assertEqual(refused.status_code, 403)
+        self.assertIn('seul son auteur', refused.json()['error'])
+
+        # Même sans « copiedFrom » (fichier retouché), le même identifiant trahit la copie.
+        Sync.with_user(self.bob).sync({'patterns': [{
+            'id': 'pull-public', 'modified': '2026-12-13T13:00:00.000Z', 'file': copy_file('pull-public', 'Mon pull'),
+        }]})
+        self.assertFalse(copy.copied_from)
+        self.assertEqual(self.call(f'bibliotheque/{copy.id}/publier', {'publish': True}).status_code, 403)
+        self.assertEqual(copy.moderation_state, 'none')

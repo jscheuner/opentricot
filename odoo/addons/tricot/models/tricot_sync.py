@@ -65,6 +65,15 @@ def is_newer(incoming, existing):
     return not existing or incoming > existing
 
 
+def copied_label(value):
+    """« Pull du dimanche — Atelier Laine » depuis le champ copiedFrom de meta.json."""
+    if not isinstance(value, dict):
+        return False
+    title = str(value.get('title') or '').strip()
+    author = str(value.get('author') or '').strip()
+    return (' — '.join(p for p in (title, author) if p) or 'modèle de bibliothèque')[:256]
+
+
 def license_from_spdx(value):
     key = (value or '').strip().lower()
     key = re.sub(r'-\d+(\.\d+)?$', '', key)  # « CC-BY-SA-4.0 » → « cc-by-sa »
@@ -199,6 +208,7 @@ class TricotSync(models.AbstractModel):
             'format_version': str(pattern.get('schemaVersion') or '')[:32],
             'author': str(meta.get('author') or '')[:256] or False,
             'license': license_from_spdx(meta.get('license')),
+            'copied_from': copied_label(meta.get('copiedFrom')),
             'size_labels': ' · '.join(
                 str(s.get('label') or s.get('id'))
                 for s in pattern.get('sizes') or [] if isinstance(s, dict))[:256] or False,

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://opentricot.org/schema/meta-0.1.0.json",
+  "$id": "https://opentricot.org/schema/meta-0.2.0.json",
   "title": "Métadonnées d'un modèle .tricot (meta.json)",
   "description": "Tout ce qui n'est pas la mécanique du tricot : auteur, licence, fournitures, mesures.",
   "type": "object",
@@ -29,6 +29,18 @@
       }
     },
     "images": { "type": "array", "items": { "type": "string" } },
-    "source": { "type": "string" }
+    "source": { "type": "string" },
+    "copiedFrom": {
+      "description": "Copie d'un modèle publié dans une bibliothèque en ligne : d'où il vient et quelle version a été copiée. Sert à signaler les nouvelles versions de l'auteur et à éviter de republier le travail d'autrui. Ajouté par le logiciel au téléchargement, jamais saisi.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modified"],
+      "properties": {
+        "title": { "type": "string", "description": "Titre du modèle original." },
+        "author": { "type": "string", "description": "Auteur déclaré du modèle original." },
+        "modified": { "type": "string", "description": "Date ISO 8601 de la version copiée." },
+        "library": { "type": "string", "description": "Adresse de la bibliothèque d'origine (ex. https://api.opentricot.org)." }
+      }
+    }
   }
 }

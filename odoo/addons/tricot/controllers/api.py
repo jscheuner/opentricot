@@ -125,6 +125,10 @@ def library_item(pattern, mine=False):
         'formatVersion': pattern.format_version or '',
     }
     if mine:
+        if pattern._is_copy():
+            original = pattern._original()
+            item['copyOf'] = pattern.copied_from or ' — '.join(
+                p for p in (original.name, original.author) if p) or 'modèle de bibliothèque'
         public = pattern.visibility == 'public' and pattern.moderation_state != 'none'
         item['state'] = pattern.moderation_state if public or pattern.moderation_state == 'refused' else 'none'
         item['stateLabel'] = MODERATION_LABELS[item['state']]
@@ -241,7 +245,10 @@ class TricotApi(http.Controller):
         if not pattern:
             return error("Modèle introuvable.", 404)
         if body.get('publish'):
-            pattern.action_publish()
+            try:
+                pattern.action_publish()
+            except AccessError as exc:
+                return error(str(exc), 403)
         else:
             pattern.action_unpublish()
         return reply(library_item(pattern, mine=True))

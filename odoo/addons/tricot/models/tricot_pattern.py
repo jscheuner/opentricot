@@ -51,6 +51,9 @@ class TricotPattern(models.Model):
     format_version = fields.Char('Version du format', help="schemaVersion de pattern.json (ex. 0.2.0).")
     size_labels = fields.Char('Tailles', help="Tailles proposées par le modèle (lues dans pattern.json).")
     published_on = fields.Datetime('Proposé à la bibliothèque le', readonly=True)
+    copied_from = fields.Char(
+        'Copie de', help="Le modèle est une copie d'un modèle de bibliothèque (meta.json, « copiedFrom ») : "
+                         "titre et auteur de l'original.")
     image = fields.Image('Photo', max_width=1024, max_height=1024)
     projet_ids = fields.One2many('tricot.projet', 'pattern_id', 'Projets')
     projet_count = fields.Integer('Nombre de projets', compute='_compute_projet_count')
@@ -78,9 +81,28 @@ class TricotPattern(models.Model):
                     {'moderation_state': 'pending'})
         return super().write(vals)
 
+    def _original(self):
+        """Le modèle publié par quelqu'un d'autre dont celui-ci est une copie (même
+        identifiant), s'il est dans la bibliothèque ou en attente d'y entrer."""
+        self.ensure_one()
+        if not self.pattern_uid:
+            return self.browse()
+        return self.sudo().search([
+            ('pattern_uid', '=', self.pattern_uid), ('owner_id', '!=', self.owner_id.id),
+            ('visibility', '=', 'public'), ('moderation_state', 'in', ('pending', 'approved')),
+        ], order='create_date asc', limit=1)
+
+    def _is_copy(self):
+        self.ensure_one()
+        return bool(self.copied_from) or bool(self._original())
+
     def action_publish(self):
-        """Demande de l'auteur : proposer le modèle à la bibliothèque publique."""
+        """Demande de l'auteur : proposer le modèle à la bibliothèque publique.
+        Une copie du modèle de quelqu'un d'autre ne peut pas être proposée."""
         for pattern in self:
+            if pattern._is_copy() and not self._is_moderator():
+                raise AccessError("Ce modèle est une copie d'un modèle de la bibliothèque : "
+                                  "seul son auteur peut le proposer.")
             values = {'visibility': 'public'}
             if pattern.moderation_state != 'approved':
                 values.update(moderation_state='pending', published_on=fields.Datetime.now())

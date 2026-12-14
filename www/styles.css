@@ -451,6 +451,14 @@ body[data-view="suivi"] .view {
   border-radius: 9px; box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
 }
 .tip b { color: var(--saffron); }
+/* Suivi : l'infobulle du diagramme, posée d'office sur la maille en cours,
+   avec une pointe vers le carré entouré. */
+.tip--follow { z-index: 20; max-width: min(290px, calc(100vw - 16px)); }
+.tip--follow::after {
+  content: ''; position: absolute; left: var(--arrow, 50%); bottom: -6px; transform: translateX(-50%) rotate(45deg);
+  width: 12px; height: 12px; background: inherit; border-radius: 2px;
+}
+.tip--below::after { bottom: auto; top: -6px; }
 
 /* --- explications et légende ------------------------------------------ */
 
@@ -611,6 +619,36 @@ body[data-view="suivi"] .view {
   body[data-view="suivi"] .fs-minus, body[data-view="suivi"] .fs-plus { height: 44px; font-size: 1.25rem; border-radius: 10px; }
 }
 
+/* Mode suivi sur grand écran (ordinateur portable, tablette couchée) : toute
+   la largeur pour le diagramme, carrés plus grands selon l'écran, et les
+   commandes sur une ligne en bas, comme le téléphone couché mais plus aérées. */
+@media (min-width: 60rem) and (min-height: 32.01rem) {
+  body[data-view="suivi"] .view {
+    max-width: none;
+    padding: .7rem clamp(.8rem, 2.5vw, 2.5rem) calc(.8rem + env(safe-area-inset-bottom));
+  }
+  body[data-view="suivi"] .fs-pos { font-size: 1.6rem; }
+  body[data-view="suivi"] .fs-sub { font-size: 1rem; }
+  body[data-view="suivi"] .fs-chart.parts { --u: clamp(20px, 1.55vw, 30px); --sg: 7px; }
+  body[data-view="suivi"] .fs-chart .lab { flex-basis: 84px; font-size: .85rem; }
+  body[data-view="suivi"] .fs-bottom {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "map map" "now controls"; column-gap: 1.5rem; align-items: center;
+    padding: .6rem .9rem .8rem;
+  }
+  body[data-view="suivi"] .fs-maprow { grid-area: map; margin: 0 .15rem .5rem; }
+  body[data-view="suivi"] .fs-now { grid-area: now; min-width: 0; padding: 0 .2rem; }
+  body[data-view="suivi"] .fs-instruction { font-size: clamp(1.2rem, 1.6vw, 1.6rem); }
+  body[data-view="suivi"] .fs-next { font-size: .95rem; }
+  body[data-view="suivi"] .fs-controls {
+    grid-area: controls; grid-template-columns: auto auto minmax(14rem, 22rem);
+    grid-template-areas: "steps tools buttons"; gap: .45rem; align-items: center;
+  }
+  body[data-view="suivi"] .fs-step { flex: none; padding: 0 1.1rem; min-height: 56px; }
+  body[data-view="suivi"] .fs-tool { width: 56px; min-height: 56px; }
+  body[data-view="suivi"] .fs-minus, body[data-view="suivi"] .fs-plus { height: 56px; }
+}
+
 /* Bibliothèque en ligne */
 .library-link {
   display: flex; align-items: center; gap: .9rem; margin-top: 1.4rem; padding: .85rem 1rem; min-height: 44px;
@@ -630,3 +668,8 @@ body[data-view="suivi"] .view {
 .lib-state--pending { color: var(--saffron-text); border-color: var(--saffron); }
 .lib-state--approved { color: var(--ok); border-color: var(--ok); }
 .lib-state--refused { color: var(--error); border-color: var(--error); }
+.card-origin { color: var(--muted); font-size: .88rem; font-style: italic; margin: 0 0 .4rem; }
+.lib-updates:not(:empty) {
+  display: inline-block; margin-left: .5rem; padding: .05rem .55rem; border-radius: 999px; vertical-align: .1em;
+  background: var(--saffron); color: var(--saffron-ink); font-size: .78rem; font-weight: 700;
+}

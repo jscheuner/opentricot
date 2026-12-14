@@ -232,6 +232,18 @@ export interface PatternMeta {
   measurements?: Record<string, Record<SizeId, number>>;
   images?: string[];
   source?: string;
+  /** Copie d'un modèle de bibliothèque en ligne (ajouté au téléchargement). */
+  copiedFrom?: CopiedFrom;
+}
+
+/** D'où vient une copie de modèle publié, et quelle version a été copiée. */
+export interface CopiedFrom {
+  title?: string;
+  author?: string;
+  /** Date ISO 8601 de la version copiée. */
+  modified: string;
+  /** Adresse de la bibliothèque d'origine. */
+  library?: string;
 }
 
 /** Le contenu complet d'un fichier `.tricot`. */

@@ -184,6 +184,12 @@ Schéma : [`meta.schema.json`](meta.schema.json). Auteur, licence (Creative
 Commons au choix de l'auteur, imprimée sur le PDF), description, fil, aiguilles,
 petit matériel, mesures finies par taille, photos, source.
 
+`copiedFrom` (depuis meta 0.2.0) marque une **copie d'un modèle publié** dans une
+bibliothèque en ligne : titre et auteur de l'original, adresse de la
+bibliothèque et date (`modified`) de la version copiée. Le logiciel l'ajoute
+au téléchargement ; il s'en sert pour signaler une nouvelle version de
+l'auteur et pour ne pas proposer de republier le travail d'autrui.
+
 ## 5. La progression est un fichier séparé
 
 Un fichier `.tricot` **n'est jamais modifié** par le suivi d'un tricot. La
